@@ -59,7 +59,7 @@ class WindowsSetupMode(SetupMode):
             MultimediaToolsStep(),
             ProgrammingCommonStep(),
             ProgrammingCppStep(False),
-            ClaudeStep(),
+            ClaudeStep(use_pai_skills=True),
         ]
 
 

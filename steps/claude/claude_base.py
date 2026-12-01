@@ -8,8 +8,9 @@ from utils.services.paths import KnownPath
 
 
 class ClaudeStepBase(Step):
-    def __init__(self):
+    def __init__(self, use_pai_skills):
         super().__init__("Claude")
+        self._use_pai_skills = use_pai_skills
 
     def perform(self):
         config_dir = self._get_config_dir()
@@ -21,7 +22,8 @@ class ClaudeStepBase(Step):
 
         self._setup_statusline_script(statusline_link_path)
         self._setup_settings(config_dir, statusline_link_path)
-        self._setup_pai_skills()
+        if self._use_pai_skills:
+            self._setup_pai_skills()
 
     def _get_config_dir(self):
         raise NotImplementedError()

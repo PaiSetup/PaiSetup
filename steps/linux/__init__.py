@@ -102,7 +102,7 @@ class ArchSetupMode(SetupMode):
             ProgrammingGamedevStep(),
             ProgrammingGoStep(),
             ProgrammingNodeStep(),
-            ClaudeStep(),
+            ClaudeStep(use_pai_skills=True),
             SshStep(),
             SpievenStep(),
             LightDmStep(),

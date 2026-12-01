@@ -4,8 +4,8 @@ from steps.claude.claude_base import ClaudeStepBase
 
 
 class ClaudeStep(ClaudeStepBase):
-    def __init__(self):
-        super().__init__()
+    def __init__(self, use_pai_skills):
+        super().__init__(use_pai_skills)
 
     def push_dependencies(self, dependency_dispatcher):
         dependency_dispatcher.add_packages(
