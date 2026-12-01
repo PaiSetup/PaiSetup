@@ -88,6 +88,7 @@ class ClaudeStepBase(Step):
         settings = self._setup_settings_default_mode(settings)
         settings = self._setup_settings_statusline(settings, statusline_link_path)
         settings = self._setup_settings_idle_compaction(settings)
+        settings = self._setup_settings_worktree_isolation(settings)
         settings = self._setup_settings_sound_hooks(settings)
         return settings
 
@@ -112,6 +113,11 @@ class ClaudeStepBase(Step):
     def _setup_settings_idle_compaction(self, settings):
         self._logger.log("Disabling idle compaction")
         settings["idleCompaction"] = False
+        return settings
+
+    def _setup_settings_worktree_isolation(self, settings):
+        self._logger.log("Disabling worktree isolation for background sessions")
+        settings.setdefault("worktree", {})["bgIsolation"] = "none"
         return settings
 
     def _setup_settings_sound_hooks(self, settings):
