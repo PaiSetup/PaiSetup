@@ -4,7 +4,6 @@ local gears = require("gears")
 local beautiful = require("beautiful")
 local markup_utils = require("utils.markup")
 local widget_wrappers = require("widget.wrappers")
-local create_toggle_button = require("widget.toggle_button")
 local dpi = require("beautiful.xresources").apply_dpi
 
 
