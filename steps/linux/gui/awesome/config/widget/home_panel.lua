@@ -12,62 +12,17 @@ local json = require("utils.json")
 local naughty = require("naughty")
 local create_rpi_led_tile = require("widget.rpi_led_widget")
 
+local services_utils = require("services.utils")
+local get_multimedia_sync_service = require("services.multimedia_sync")
+
 ----------------------------------------------------------------------------------- Global utils
-
--- The main function builds a grid layout. This constant represent the size of one cell
--- in the layout. All font sizes, margins, spacings, paddings, widget sizes should be some
--- multiple of this value
-local tile_size = dpi(200)
-
-local function wrap_caption(caption, bg)
-    -- Helper function to wrap text boxes with a couple of containers to make them look prettier
-    caption.valign = 'bottom'
-    caption = widget_wrappers.margin(caption, tile_size * 0.023)
-    caption = widget_wrappers.bg(caption, bg)
-    caption = wibox.widget(caption)
-    return caption
-end
+local tile_size = services_utils.tile_size
+local wrap_caption = services_utils.wrap_caption
+local create_spinner = services_utils.create_spinner
 
 
 
 ----------------------------------------------------------------------------------- Generic helper widgets
-local function create_spinner(size)
-    local angle = 0
-    local running = false
-    local w = wibox.widget.base.make_widget()
-
-    function w:fit(_, _, _) return size, size end
-
-    function w:draw(_, cr, width, height)
-        if not running then return end
-        local r = size / 2 - 2            -- fixed radius, not width/height
-        cr:translate(width / 2, height / 2)  -- center in whatever area we got
-        cr:rotate(angle)
-        cr:set_line_width(2)
-        cr:set_line_cap(lgi.cairo.LineCap.ROUND)
-        cr:set_source(gears.color(beautiful.color_theme))
-        cr:arc(0, 0, r, 0, math.pi * 1.5)
-        cr:stroke()
-    end
-
-    local timer = gears.timer {
-        timeout = 1 / 30,
-        callback = function()
-            angle = (angle + 0.25) % (2 * math.pi)
-            w:emit_signal("widget::redraw_needed")
-        end,
-    }
-
-    function w:start() running = true;  timer:start() end
-    function w:stop()
-        running = false
-        timer:stop()
-        w:emit_signal("widget::redraw_needed")  -- clear the last frame
-    end
-
-    return w
-end
-
 local function create_json_oriented_script_widget(create_row_callback, update_row_callback, empty_results_widget, command, interval, horizontal_layout, center_vertically, center_horizontally, scroll)
     -- This function wraps a script that is periodically called and its results are used to populate rows of a
     -- layout. It does not know how to create and populate the rows, but uses callbacks specified by the caller.
@@ -489,38 +444,6 @@ local function create_warnings_tile(pai_setup_root)
     return create_json_oriented_script_widget(create_row, update_row, empty_results_widget, command, interval, horizontal_layout, center_vertically, center_horizontally, scroll)
 end
 
-local function create_multimedia_sync_tile(pai_setup_root)
-    -- Shows pending multimedia sync operations (copies/moves/deletes) in a tile.
-    local function create_textbox(color, initial_text)
-        local text = wibox.widget.textbox()
-        text.text = initial_text
-        local row = wrap_caption(text, color)
-        row.text = text
-        return row
-    end
-
-    local function create_row()
-        return create_textbox(beautiful.color_gray_dark, "")
-    end
-
-    local function update_row(row, item)
-        local text = string.format("%s: %d (%.2fMiB)", gears.string.xml_escape(item.caption), item.count, item.sizeMb)
-        local color = (item.count == 0) and beautiful.color_gray_light or beautiful.color_font
-        row.text.markup = markup_utils.wrap_span(text, color, nil)
-    end
-
-    local empty_results_widget = create_textbox("#008800", "✅ Nothing to sync")
-    empty_results_widget.text.font = "sans " .. tostring(tile_size * 0.1)
-
-    local command = pai_setup_root .. "/steps/linux/encryption/sync_multimedia.sh query"
-    local interval = 90
-    local horizontal_layout = false
-    local center_vertically = true
-    local center_horizontally = true
-    local scroll = false
-    return create_json_oriented_script_widget(create_row, update_row, empty_results_widget, command, interval, horizontal_layout, center_vertically, center_horizontally, scroll)
-end
-
 ----------------------------------------------------------------------------------- Main
 
 return function(visible_tag, pai_setup_root, user, screen, rpi_led_enabled)
@@ -542,15 +465,15 @@ return function(visible_tag, pai_setup_root, user, screen, rpi_led_enabled)
         widget = wibox.widget(widget)
         root_layout:add_widget_at(widget, row, col, rowspan, colspan)
     end
-    add_widget_to_grid(create_greeting_tile(user),                  1, 1,   1, 2)
+    add_widget_to_grid(create_greeting_tile(user),                                     1, 1,   1, 2)
     if rpi_led_enabled then
-        add_widget_to_grid(create_rpi_led_tile(pai_setup_root),     1, 3,   1, 1)
+        add_widget_to_grid(create_rpi_led_tile(pai_setup_root),                        1, 3,   1, 1)
     end
-    add_widget_to_grid(create_repo_tile(pai_setup_root),            2, 1,   4, 3)
-    add_widget_to_grid(create_system_usage_tile(pai_setup_root),    6, 1,   3, 3)
-    add_widget_to_grid(create_multimedia_sync_tile(pai_setup_root), 1, 4,   2, 1)
-    add_widget_to_grid(create_warnings_tile(pai_setup_root),        3, 4,   2, 1)
-    add_widget_to_grid(create_disk_usage_tile(pai_setup_root),      5, 4,   4, 1)
+    add_widget_to_grid(create_repo_tile(pai_setup_root),                               2, 1,   4, 3)
+    add_widget_to_grid(create_system_usage_tile(pai_setup_root),                       6, 1,   3, 3)
+    add_widget_to_grid(get_multimedia_sync_service():create_home_panel_widget(screen), 1, 4,   2, 1)
+    add_widget_to_grid(create_warnings_tile(pai_setup_root),                           3, 4,   2, 1)
+    add_widget_to_grid(create_disk_usage_tile(pai_setup_root),                         5, 4,   4, 1)
 
     -- Setup a wibox (a window) and embed the grid layout in it
     local rows, columns = root_layout:get_dimension()
@@ -570,8 +493,7 @@ return function(visible_tag, pai_setup_root, user, screen, rpi_led_enabled)
 
     -- Setup visibility of the panel. It should only show itself on one selected tag
     widget.refresh_visibility = function(self)
-        local current_tag = screen.selected_tag
-        self.visible = current_tag ~= nil and visible_tag == current_tag.name
+        self.visible = services_utils.is_home_panel_visible(screen)
     end
     widget:refresh_visibility()
     screen:connect_signal("tag::history::update", function() widget:refresh_visibility() end)

@@ -37,6 +37,9 @@ local create_tasklist = require("widget.tasklist")
 local create_layout_box = require("widget.layout_box")
 local create_volume_popup = require("widget.volume_popup")
 
+-- Services
+local get_multimedia_sync_service = require("services.multimedia_sync")
+
 
 
 ----------------------------------------------------------------------------------- Error handling
@@ -198,6 +201,7 @@ awful.screen.connect_for_each_screen(function(s)
             widget_wrappers.grp({time_widget}),
             widget_wrappers.grp({
                 plex_widget,
+                get_multimedia_sync_service():create_statusbar_widget(s),
                 trash_widget,
                 tray_widget,
                 warnings_widget,
