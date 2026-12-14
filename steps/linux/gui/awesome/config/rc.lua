@@ -43,6 +43,7 @@ local get_date_service = require("services.date")
 local get_volume_service = require("services.volume")
 local get_audio_switch_service = require("services.audio_switch")
 local get_memory_service = require("services.memory")
+local get_packages_service = require("services.packages")
 
 
 
@@ -150,7 +151,6 @@ utils.enable_viewed_tag_preserving()
 screen.connect_signal("property::geometry", utils.set_wallpaper)
 
 -- Leaf widgets (screen-agnostic)
-local packages_widget = create_script_widget("packages.sh", {button_info, button_action}, 60, " ?", "refresh:packages")
 local plex_widget = create_script_widget(pai_setup_steps .. "plex/status_bar_script.sh", {button_info, button_action}, 60)
 local trash_widget = create_script_widget("trash.sh", {button_info, button_terminate, button_action}, 60)
 local tray_widget = create_tray_widget()
@@ -196,7 +196,7 @@ awful.screen.connect_for_each_screen(function(s)
                 get_volume_service():create_statusbar_widget(s),
                 get_audio_switch_service():create_statusbar_widget(s),
             }),
-            widget_wrappers.grp({packages_widget}),
+            widget_wrappers.grp({get_packages_service():create_statusbar_widget(s)}),
             widget_wrappers.grp({get_date_service():create_statusbar_widget(s)}),
             widget_wrappers.grp({
                 plex_widget,

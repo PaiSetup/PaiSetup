@@ -182,7 +182,7 @@ local function create_statusbar_script_widget(args)
     return create_statusbar_widget {
         service = service,
         screen = args.screen,
-        get_text = function() return service.data or "" end,
+        get_text = function() return service.data or "?" end, -- "?" until the script prints something
         on_left_click = handlers[1],
         on_right_click = handlers[3],
         on_scroll_up = handlers[4],
