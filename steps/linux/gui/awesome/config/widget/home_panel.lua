@@ -14,6 +14,7 @@ local create_rpi_led_tile = require("widget.rpi_led_widget")
 
 local services_utils = require("services.common.utils")
 local get_multimedia_sync_service = require("services.multimedia_sync")
+local get_spieven_service = require("services.spieven")
 
 ----------------------------------------------------------------------------------- Global utils
 local tile_size = services_utils.tile_size
@@ -417,33 +418,6 @@ local function create_system_usage_tile(pai_setup_root)
     }
 end
 
-local function create_warnings_tile(pai_setup_root)
-    -- This widget queries current warnings from Spieven and displays them in a tile.
-    local function create_textbox(color, initial_text)
-        local text = wibox.widget.textbox()
-        text.text = initial_text
-        local row = wrap_caption(text, color)
-        row.text = text
-        return row
-    end
-    local function create_row()
-        return create_textbox("#8B8000", "")
-    end
-    local function update_row(row, line)
-        row.text.text = "⚠️ " .. line
-    end
-
-    local empty_results_widget = create_textbox("#008800", "✅ No warnings")
-    empty_results_widget.text.font = "sans " .. tostring(tile_size * 0.1)
-    local command = pai_setup_root .. "/steps/linux/spieven/spieven_checks.py json"
-    local interval = 30
-    local horizontal_layout = false
-    local center_vertically = true
-    local center_horizontally = true
-    local scroll = false
-    return create_json_oriented_script_widget(create_row, update_row, empty_results_widget, command, interval, horizontal_layout, center_vertically, center_horizontally, scroll)
-end
-
 ----------------------------------------------------------------------------------- Main
 
 return function(visible_tag, pai_setup_root, user, screen, rpi_led_enabled)
@@ -472,7 +446,7 @@ return function(visible_tag, pai_setup_root, user, screen, rpi_led_enabled)
     add_widget_to_grid(create_repo_tile(pai_setup_root),                               2, 1,   4, 3)
     add_widget_to_grid(create_system_usage_tile(pai_setup_root),                       6, 1,   3, 3)
     add_widget_to_grid(get_multimedia_sync_service():create_home_panel_widget(screen), 1, 4,   2, 1)
-    add_widget_to_grid(create_warnings_tile(pai_setup_root),                           3, 4,   2, 1)
+    add_widget_to_grid(get_spieven_service():create_home_panel_widget(screen),         3, 4,   2, 1)
     add_widget_to_grid(create_disk_usage_tile(pai_setup_root),                         5, 4,   4, 1)
 
     -- Setup a wibox (a window) and embed the grid layout in it

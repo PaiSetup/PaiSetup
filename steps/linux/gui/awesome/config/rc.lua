@@ -46,6 +46,7 @@ local get_memory_service = require("services.memory")
 local get_packages_service = require("services.packages")
 local get_trash_service = require("services.trash")
 local get_plex_service = require("services.plex")
+local get_spieven_service = require("services.spieven")
 
 
 
@@ -154,7 +155,6 @@ screen.connect_signal("property::geometry", utils.set_wallpaper)
 
 -- Leaf widgets (screen-agnostic)
 local tray_widget = create_tray_widget()
-local warnings_widget = create_script_widget(pai_setup_steps .. "spieven/spieven_checks.py", {button_action, button_terminate, button_info}, 4, "XDD", "refresh:warnings")
 local shutdown_popup_widget = create_callback_widget(function () toggle_shutdown_popup(pai_setup, terminal) end, "")
 
 -- Setup widgets for each screen
@@ -203,7 +203,7 @@ awful.screen.connect_for_each_screen(function(s)
                 get_multimedia_sync_service():create_statusbar_widget(s),
                 get_trash_service():create_statusbar_widget(s),
                 tray_widget,
-                warnings_widget,
+                get_spieven_service():create_statusbar_widget(s),
                 shutdown_popup_widget,
             }),
             create_layout_box(s),
