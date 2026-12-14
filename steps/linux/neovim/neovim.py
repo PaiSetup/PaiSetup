@@ -54,4 +54,5 @@ class NeovimStep(Step):
                 "Terminal": lambda *args: "false",
                 "Name": lambda *args: "Neovim in new terminal",
             },
+            False,
         )
