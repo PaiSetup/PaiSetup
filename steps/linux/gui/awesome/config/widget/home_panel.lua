@@ -5,7 +5,7 @@ local lgi = require("lgi")
 local beautiful = require("beautiful")
 local markup_utils = require("utils.markup")
 local widget_wrappers = require("widget.wrappers")
-local shutdown_popup = require("widget.shutdown_popup")
+local get_shutdown_service = require("services.shutdown")
 local rules_utils = require("utils.rules")
 local dpi = require("beautiful.xresources").apply_dpi
 local json = require("utils.json")
@@ -258,7 +258,7 @@ local function create_greeting_tile(user)
     shutdown_button.markup = markup_utils.wrap_span('', beautiful.color_theme, nil)
     shutdown_button:connect_signal("button::press", function (self, lx, ly, button, mods, metadata)
         if button == 1 then
-            shutdown_popup()
+            get_shutdown_service():toggle_popup()
         end
     end)
 
