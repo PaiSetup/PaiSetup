@@ -29,7 +29,6 @@ local app_keybindings = require("utils.app_keybindings")
 -- Custom widgets
 local create_script_widget = require("widget.script_widget")
 local create_callback_widget = require("widget.callback_widget")
-local create_tray_widget = require("widget.tray_widget")
 local create_home_panel = require("widget.home_panel")
 local create_taglist = require("widget.taglist")
 local create_tasklist = require("widget.tasklist")
@@ -47,6 +46,7 @@ local get_trash_service = require("services.trash")
 local get_plex_service = require("services.plex")
 local get_spieven_service = require("services.spieven")
 local get_shutdown_service = require("services.shutdown")
+local get_tray_service = require("services.tray")
 
 
 
@@ -154,7 +154,6 @@ utils.enable_viewed_tag_preserving()
 screen.connect_signal("property::geometry", utils.set_wallpaper)
 
 -- Leaf widgets (screen-agnostic)
-local tray_widget = create_tray_widget()
 
 -- Setup widgets for each screen
 awful.screen.connect_for_each_screen(function(s)
@@ -201,7 +200,7 @@ awful.screen.connect_for_each_screen(function(s)
                 get_plex_service():create_statusbar_widget(s),
                 get_multimedia_sync_service():create_statusbar_widget(s),
                 get_trash_service():create_statusbar_widget(s),
-                tray_widget,
+                get_tray_service():create_statusbar_widget(s),
                 get_spieven_service():create_statusbar_widget(s),
                 get_shutdown_service():create_statusbar_widget(s),
             }),

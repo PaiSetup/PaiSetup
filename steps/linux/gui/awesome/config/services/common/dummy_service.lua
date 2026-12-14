@@ -1,5 +1,6 @@
 local wibox = require("wibox")
 local Service = require("services.common.service")
+local services_utils = require("services.common.utils")
 
 ----------------------------------------------------------------------------------- Basic class definition
 -- Stand-in for a service that's disabled on this machine (e.g. its app isn't installed). It never runs anything and
@@ -30,10 +31,7 @@ end
 
 ----------------------------------------------------------------------------------- Widget creation
 function DummyService:create_statusbar_widget(screen)
-    local widget = wibox.widget.textbox()
-    widget.visible = false
-    function widget:setup_my_foreground(foreground) end -- called by widget_wrappers.grp()
-    return widget
+    return services_utils.create_hidden_statusbar_widget()
 end
 
 function DummyService:create_home_panel_widget(screen)

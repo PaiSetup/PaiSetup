@@ -154,6 +154,14 @@ local function create_statusbar_widget(args)
     return widget
 end
 
+local function create_hidden_statusbar_widget()
+    -- Creates an invisible statusbar widget, for services which have nothing to show on a given screen
+    local widget = wibox.widget.textbox()
+    widget.visible = false
+    function widget:setup_my_foreground(foreground) end -- called by widget_wrappers.grp()
+    return widget
+end
+
 local function create_statusbar_script_widget(args)
     -- Creates a statusbar widget for a service wrapping a statusbar script from gui/scripts_statusbar. Such a script
     -- prints the text to display and, when called with a mouse button number as its argument, performs an action for
@@ -385,5 +393,6 @@ return {
     is_home_panel_visible = is_home_panel_visible,
     create_statusbar_widget = create_statusbar_widget,
     create_statusbar_script_widget = create_statusbar_script_widget,
+    create_hidden_statusbar_widget = create_hidden_statusbar_widget,
     create_home_panel_rows_widget = create_home_panel_rows_widget,
 }
