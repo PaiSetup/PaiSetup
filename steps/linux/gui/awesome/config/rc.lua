@@ -39,6 +39,7 @@ local create_volume_popup = require("widget.volume_popup")
 
 -- Services
 local get_multimedia_sync_service = require("services.multimedia_sync")
+local get_date_service = require("services.date")
 
 
 
@@ -149,7 +150,6 @@ screen.connect_signal("property::geometry", utils.set_wallpaper)
 local memory_widget = create_script_widget("memory.sh", {button_info}, 5)
 local volume_widget = create_script_widget("volume.sh", {button_action, button_scroll_up, button_scroll_down}, 60, nil, "refresh:volume")
 local packages_widget = create_script_widget("packages.sh", {button_info, button_action}, 60, " ?", "refresh:packages")
-local time_widget = create_script_widget("date.sh", {button_action}, 30)
 local plex_widget = create_script_widget(pai_setup_steps .. "plex/status_bar_script.sh", {button_info, button_action}, 60)
 local audio_switch_widget = create_script_widget("audio_switch.sh", {button_info, button_action, button_scroll_up, button_scroll_down}, 10)
 local trash_widget = create_script_widget("trash.sh", {button_info, button_terminate, button_action}, 60)
@@ -198,7 +198,7 @@ awful.screen.connect_for_each_screen(function(s)
                 audio_switch_widget,
             }),
             widget_wrappers.grp({packages_widget}),
-            widget_wrappers.grp({time_widget}),
+            widget_wrappers.grp({get_date_service():create_statusbar_widget(s)}),
             widget_wrappers.grp({
                 plex_widget,
                 get_multimedia_sync_service():create_statusbar_widget(s),

@@ -73,15 +73,17 @@ local function track_statusbar_visibility(service, bar_screen)
 end
 
 local function create_statusbar_widget(args)
-    -- Creates a statusbar widget displaying data of a service as an icon. Right click shows a notification with
+    -- Creates a statusbar widget displaying data of a service as short text. Right click shows a notification with
     -- details, like statusbar scripts do. Middle click refreshes the service and notifies when it's done. The widget
     -- supports alternating foreground colors of widget_wrappers.grp().
     -- Parameters (fields of args):
     --  service (Service) - service providing the data
     --  screen (screen) - screen of the statusbar
-    --  get_icon (func) - function without parameters returning the icon to display. Service's data may be nil
-    --  get_info (func) - function without parameters returning text of the notification. Service's data is never nil
-    --                    when it's called. Service's friendly name is the title
+    --  get_text (func) - function without parameters returning the text to display, usually a single icon. Service's
+    --                    data may be nil
+    --  get_info (func) - function taking a show(text) callback, which it calls with text of the notification, either
+    --                    right away or asynchronously. Service's data is never nil when it's called. Service's friendly
+    --                    name is the title
     --  on_left_click (func) - function without parameters called on left click. Optional
 
     local service = args.service
@@ -90,8 +92,8 @@ local function create_statusbar_widget(args)
     widget.my_notify_on_finish = false -- set by middle click, so we notify when the refresh is done
 
     function widget:refresh()
-        local icon = gears.string.xml_escape(args.get_icon())
-        self.markup = markup_utils.wrap_span(icon, self.my_foreground, nil)
+        local text = gears.string.xml_escape(args.get_text())
+        self.markup = markup_utils.wrap_span(text, self.my_foreground, nil)
     end
 
     function widget:setup_my_foreground(foreground)
@@ -102,7 +104,7 @@ local function create_statusbar_widget(args)
     -- Connect to the service. Callbacks are connected weakly, so they're stored in the widget to keep them alive
     -- exactly as long as the widget is.
     widget.my_service_callbacks = {
-        service_command_finished = function()
+        service_data_updated = function()
             widget:refresh()
             if widget.my_notify_on_finish then
                 widget.my_notify_on_finish = false
@@ -121,11 +123,14 @@ local function create_statusbar_widget(args)
             service:refresh()
         end),
         awful.button({}, 3, function()
-            local text = "No data gathered yet"
-            if service.data ~= nil then
-                text = args.get_info()
+            local function show(text)
+                awful.spawn({ "notify-send", service.friendly_name, text })
             end
-            awful.spawn({ "notify-send", service.friendly_name, text })
+            if service.data == nil then
+                show("No data gathered yet")
+            else
+                args.get_info(show)
+            end
         end)
     )
     if args.on_left_click ~= nil then
@@ -273,10 +278,8 @@ local function create_home_panel_rows_widget(args)
     -- exactly as long as the widget is.
     out_widget.my_service_callbacks = { -- my custom field, not a part of AwesomeWM
         service_command_started  = function(_, start_time) start_spinner(start_time) end,
-        service_command_finished = function()
-            stop_spinner()
-            update()
-        end,
+        service_command_finished = function() stop_spinner() end,
+        service_data_updated     = function() update() end,
     }
     for signal, callback in pairs(out_widget.my_service_callbacks) do
         service:weak_connect_signal(signal, callback)

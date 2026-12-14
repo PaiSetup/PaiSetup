@@ -11,12 +11,16 @@ local terminal = os.getenv("TERMINAL_CMD")
 
 ----------------------------------------------------------------------------------- Basic class definition
 local MultimediaSyncService = Service.derive {
-    friendly_name = "Multimedia sync",
     parse_output = Service.parse_json_output,
 }
 
 function MultimediaSyncService.new()
-    return Service.new(MultimediaSyncService, script .. " query", 90)
+    return Service.new {
+        class = MultimediaSyncService,
+        friendly_name = "Multimedia sync",
+        command = script .. " query",
+        interval = 90,
+    }
 end
 
 
@@ -58,7 +62,7 @@ function MultimediaSyncService:create_home_panel_widget(screen)
 end
 
 function MultimediaSyncService:create_statusbar_widget(screen)
-    local function get_icon()
+    local function get_text()
         for _, item in ipairs(self.data or {}) do
             if item.count > 0 then
                 return "\u{F0EE}"
@@ -67,12 +71,12 @@ function MultimediaSyncService:create_statusbar_widget(screen)
         return "\u{F0C2}"
     end
 
-    local function get_info()
+    local function get_info(show)
         local lines = {}
         for _, item in ipairs(self.data) do
             table.insert(lines, string.format("%s: %d (%.2fMiB)", item.caption, item.count, item.sizeMb))
         end
-        return table.concat(lines, "\n")
+        show(table.concat(lines, "\n"))
     end
 
     local function upload()
@@ -86,7 +90,7 @@ function MultimediaSyncService:create_statusbar_widget(screen)
     return services_utils.create_statusbar_widget {
         service = self,
         screen = screen,
-        get_icon = get_icon,
+        get_text = get_text,
         get_info = get_info,
         on_left_click = upload,
     }
