@@ -358,7 +358,6 @@ end
 
 return {
     wrap_caption = wrap_caption,
-    create_spinner = create_spinner,
     create_statusbar_widget = create_statusbar_widget,
     create_statusbar_script_widget = create_statusbar_script_widget,
     create_hidden_statusbar_widget = create_hidden_statusbar_widget,

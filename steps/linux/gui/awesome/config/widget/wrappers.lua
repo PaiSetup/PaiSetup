@@ -113,8 +113,6 @@ return {
     bg = bg,
     circle = circle,
     sized_bg = sized_bg,
-    min_width = min_width,
-    max_width = max_width,
     width_between = width_between,
     border = border,
     center = center,

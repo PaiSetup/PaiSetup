@@ -11,7 +11,6 @@ local beautiful = require("beautiful")
 local naughty = require("naughty")
 local menubar = require("menubar")
 local hotkeys_popup = require("awful.hotkeys_popup")
-local dpi = require("beautiful.xresources").apply_dpi
 
 -- Enable hotkeys help widget for VIM and other apps
 require("awful.autofocus")
@@ -21,14 +20,11 @@ require("awful.hotkeys_popup.keys")
 
 -- Custom utility functions
 local widget_wrappers = require("widget.wrappers")
-local markup_utils = require("utils.markup")
 local utils = require("utils.utils")
 local rules_utils = require("utils.rules")
 local app_keybindings = require("utils.app_keybindings")
 
 -- Custom widgets
-local create_script_widget = require("widget.script_widget")
-local create_callback_widget = require("widget.callback_widget")
 local HomePanel = require("widget.home_panel")
 local create_greeting_tile = require("widget.greeting_tile")
 local create_taglist = require("widget.taglist")
@@ -85,16 +81,6 @@ end
 -- Read some handy env variables
 terminal = os.getenv("TERMINAL_CMD")
 user = os.getenv("USER")
-editor = os.getenv("EDITOR") or "nano"
-editor_cmd = terminal .. " -e " .. editor
-pai_setup = os.getenv("PAI_SETUP_ROOT")
-pai_setup_steps = pai_setup .. "/steps/linux/"
-pai_setup_status_scripts = pai_setup_steps .. "gui/scripts_statusbar/"
-button_action = os.getenv("BUTTON_ACTION")
-button_terminate = os.getenv("BUTTON_TERMINATE")
-button_info = os.getenv("BUTTON_INFO")
-button_scroll_up = os.getenv("BUTTON_SCROLL_UP")
-button_scroll_down = os.getenv("BUTTON_SCROLL_DOWN")
 
 -- Modkey is windows key
 modkey = "Mod4"

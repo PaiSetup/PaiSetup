@@ -29,7 +29,6 @@ function Service.derive(args)
 end
 
 function Service.new(args)
-    local command_type = type(args.command)
     local self = gears.object { class = args.class }
     self.friendly_name = args.friendly_name
     self.command = args.command

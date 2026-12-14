@@ -3,11 +3,8 @@ local awful = require("awful")
 local gears = require("gears")
 local beautiful = require("beautiful")
 local markup_utils = require("utils.markup")
-local widget_wrappers = require("widget.wrappers")
 local dpi = require("beautiful.xresources").apply_dpi
 
-
-local log = require("naughty").notify
 
 return function(screen)
     -- Constants
