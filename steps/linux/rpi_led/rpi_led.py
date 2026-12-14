@@ -14,6 +14,7 @@ class RpiLedStep(Step):
     def push_dependencies(self, dependency_dispatcher):
         command = f"python -u {self._daemon_path}"  # -u is for unbuffered mode, so that we can inspect stdout immediately
         dependency_dispatcher.schedule_spieven_daemon("rpiled", command, display_type=SpievenDisplayType.Headless, capture_stdout=True)
+        dependency_dispatcher.set_env("RpiLed", "IS_RPI_LED_ENABLED", 1)  # enables RPI LED widgets in the GUI
         dependency_dispatcher.set_env("RpiLed paths", "RPI_LED_CACHE", self._paths.get(KnownPath.CacheHome) / "PaiSetup/rpi_led_config")
         dependency_dispatcher.set_env("RpiLed paths", "RPI_LED_FIFO", self._paths.get(KnownPath.ConfigHome) / "PaiSetup/rpi_led_fifo")
 

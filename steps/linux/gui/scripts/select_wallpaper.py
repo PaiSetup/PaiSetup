@@ -125,7 +125,7 @@ def setup_cava_theme(cava_config_path, main_color):
 
 
 def setup_rpi_led(main_color):
-    if "RPI_LED_CACHE" not in os.environ:
+    if os.environ.get("IS_RPI_LED_ENABLED") != "1":
         return
 
     from steps.linux.rpi_led.client.led_state import LedState

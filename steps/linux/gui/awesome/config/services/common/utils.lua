@@ -72,6 +72,29 @@ local function track_statusbar_visibility(service, bar_screen)
     end)
 end
 
+local function track_home_panel_visibility(service, panel_screen)
+    -- Reports visibility of the home panel to the service, so it doesn't run its command while nobody can see it
+    local is_counted_visible = false
+    local function set_counted_visible(value)
+        if value == is_counted_visible then return end
+        is_counted_visible = value
+        if value then
+            service:inc_visibility()
+        else
+            service:dec_visibility()
+        end
+    end
+    panel_screen:connect_signal("tag::history::update", function()
+        set_counted_visible(is_home_panel_visible(panel_screen))
+    end)
+    screen.connect_signal("removed", function(s)
+        if s == panel_screen then
+            set_counted_visible(false)
+        end
+    end)
+    set_counted_visible(is_home_panel_visible(panel_screen))
+end
+
 local function create_statusbar_widget(args)
     -- Creates a statusbar widget displaying data of a service as short text. Right click shows a notification with
     -- details, like statusbar scripts do. Middle click refreshes the service and notifies when it's done. The widget
@@ -353,27 +376,7 @@ local function create_home_panel_rows_widget(args)
         start_spinner(lgi.GLib.get_monotonic_time())
     end
 
-    -- Report visibility of the home panel to the service, so it doesn't run its command while nobody can see it
-    local panel_screen = args.screen
-    local is_counted_visible = false
-    local function set_counted_visible(value)
-        if value == is_counted_visible then return end
-        is_counted_visible = value
-        if value then
-            service:inc_visibility()
-        else
-            service:dec_visibility()
-        end
-    end
-    panel_screen:connect_signal("tag::history::update", function()
-        set_counted_visible(is_home_panel_visible(panel_screen))
-    end)
-    screen.connect_signal("removed", function(s)
-        if s == panel_screen then
-            set_counted_visible(false)
-        end
-    end)
-    set_counted_visible(is_home_panel_visible(panel_screen))
+    track_home_panel_visibility(service, args.screen)
 
     local function refresh_service()
         service:refresh()
@@ -391,6 +394,7 @@ return {
     wrap_caption = wrap_caption,
     create_spinner = create_spinner,
     is_home_panel_visible = is_home_panel_visible,
+    track_home_panel_visibility = track_home_panel_visibility,
     create_statusbar_widget = create_statusbar_widget,
     create_statusbar_script_widget = create_statusbar_script_widget,
     create_hidden_statusbar_widget = create_hidden_statusbar_widget,

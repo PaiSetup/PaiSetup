@@ -82,7 +82,6 @@ terminal = os.getenv("TERMINAL_CMD")
 user = os.getenv("USER")
 editor = os.getenv("EDITOR") or "nano"
 editor_cmd = terminal .. " -e " .. editor
-rpi_led_enabled = os.getenv("RPI_LED_CACHE") ~= nil
 pai_setup = os.getenv("PAI_SETUP_ROOT")
 pai_setup_steps = pai_setup .. "/steps/linux/"
 pai_setup_status_scripts = pai_setup_steps .. "gui/scripts_statusbar/"
@@ -168,7 +167,7 @@ awful.screen.connect_for_each_screen(function(s)
 
     -- Setup home tag and panel
     get_home_tag(s).is_home = true
-    create_home_panel(tags.home, pai_setup, user, s, rpi_led_enabled)
+    create_home_panel(tags.home, user, s)
 
     -- Setup a popup for volume change
     create_volume_popup(s)

@@ -1,244 +1,24 @@
 local wibox = require("wibox")
 local awful = require("awful")
 local gears = require("gears")
-local lgi = require("lgi")
 local beautiful = require("beautiful")
 local markup_utils = require("utils.markup")
 local widget_wrappers = require("widget.wrappers")
 local get_shutdown_service = require("services.shutdown")
 local rules_utils = require("utils.rules")
-local dpi = require("beautiful.xresources").apply_dpi
-local json = require("utils.json")
-local naughty = require("naughty")
-local create_rpi_led_tile = require("widget.rpi_led_widget")
 
 local services_utils = require("services.common.utils")
 local get_multimedia_sync_service = require("services.multimedia_sync")
 local get_spieven_service = require("services.spieven")
+local get_rpi_led_service = require("services.rpi_led")
+local get_repos_service = require("services.repos")
+local get_system_usage_service = require("services.system_usage")
+local get_disk_usage_service = require("services.disk_usage")
 
 ----------------------------------------------------------------------------------- Global utils
 local tile_size = services_utils.tile_size
-local wrap_caption = services_utils.wrap_caption
-local create_spinner = services_utils.create_spinner
 
 
-
------------------------------------------------------------------------------------ Generic helper widgets
-local function create_json_oriented_script_widget(create_row_callback, update_row_callback, empty_results_widget, command, interval, horizontal_layout, center_vertically, center_horizontally, scroll)
-    -- This function wraps a script that is periodically called and its results are used to populate rows of a
-    -- layout. It does not know how to create and populate the rows, but uses callbacks specified by the caller.
-    -- Parameters:
-    --  create_row_callback (func) - function without parameter returning a widget
-    --  update_row_callback (func) - function taking a widget (result of create_row_callback) and a decoded JSON value (element of the array)
-    --  empty_results_widget (widget) - used whenever the array is empty. Optional
-    --  command (string) - command to call periodically; must print a JSON array
-    --  interval (number) - interval of calling the command in seconds
-    --  horizontal_layout (bool) - lay rows out left to right instead of top to bottom
-    --  center_vertically (bool) - whether the content should be centered on the vertical axis
-    --  center_horizontally (bool) - whether the content should be centered on the horizontal axis
-    --  scroll (bool) - whether the rows should be scrollable if there are too many to fit. Scrolls along the layout direction
-
-    local layout_type = horizontal_layout and wibox.layout.fixed.horizontal or wibox.layout.fixed.vertical
-
-    local rows_widget = layout_type()
-    rows_widget.spacing = tile_size * 0.03
-    rows_widget.myrows = {} -- my custom field, not a part of AwesomeWM
-
-    local content_widget = rows_widget
-    if empty_results_widget ~= nil then
-        empty_results_widget.visible = false
-        content_widget = wibox.widget {
-            layout = layout_type,
-            content_widget,
-            empty_results_widget
-        }
-    end
-    if scroll then
-        local scroll_widget = wibox.widget {
-            layout = horizontal_layout and wibox.container.scroll.horizontal or wibox.container.scroll.vertical,
-            step_function = wibox.container.scroll.step_functions.waiting_nonlinear_back_and_forth,
-            speed = 100,
-            content_widget
-        }
-        scroll_widget:connect_signal("mouse::enter", function() scroll_widget:pause() end)
-        scroll_widget:connect_signal("mouse::leave", function() scroll_widget:continue() end)
-        content_widget = scroll_widget
-    end
-    if center_vertically or center_horizontally then
-        content_widget = wibox.widget {
-            content_widget,
-            halign = "center",
-            valign = "center",
-            content_fill_horizontal = not center_horizontally,
-            content_fill_vertical   = not center_vertically,
-            widget = wibox.container.place,
-        }
-    end
-
-    -- Prepare bottom widget: a spinner showed when the command is running
-    local spinner_duration_widget = wibox.widget {
-        widget = wibox.widget.textbox,
-        text = " ",
-    }
-    spinner_duration_widget.my_update_timer = gears.timer {
-        timeout   = 0.2,
-        callback  = function() spinner_duration_widget:inc_duration() end,
-    }
-    function spinner_duration_widget:start()
-        self.text = "0s"
-        self.my_start_time = lgi.GLib.get_monotonic_time()
-        self.my_update_timer:start()
-    end
-    function spinner_duration_widget:inc_duration()
-        local seconds = (lgi.GLib.get_monotonic_time() - self.my_start_time) / 1e6
-        self.text = string.format("%.1fs", seconds)
-    end
-    function spinner_duration_widget:stop()
-        self.my_update_timer:stop()
-        self.text = " "
-    end
-    local spinner_widget = create_spinner(20)
-    local bottom_widget = wibox.widget {
-        widget = wibox.container.place,
-        halign = "right",
-        {
-            spinner_duration_widget,
-            spinner_widget,
-            layout = wibox.layout.fixed.horizontal,
-            spacing = tile_size * 0.04,
-        },
-    }
-
-    -- Prepare the final widget. Content widget takes majority of vertical space, and bottom widget is fitted at the bottom.
-    local out_widget = wibox.widget {
-        nil,
-        content_widget,
-        bottom_widget,
-        layout = wibox.layout.align.vertical,
-    }
-
-    local function process_json(stdout)
-        -- Try to parse the json
-        local ok, items = pcall(json.decode, stdout)
-        if not ok or type(items) ~= "table" then
-            naughty.notify({
-                preset  = naughty.config.presets.warn,
-                title   = "Invalid JSON from " .. command,
-                text    = stdout,
-                timeout = 10,
-            })
-            return
-        end
-
-        if empty_results_widget ~= nil then
-            empty_results_widget.visible = #items == 0
-        end
-
-        -- Iterate over objects of the array, creating rows as needed
-        for item_index, item in ipairs(items) do
-            local row = rows_widget.myrows[item_index]
-            if row == nil then
-                row = create_row_callback()
-                rows_widget:add(row)
-                table.insert(rows_widget.myrows, row)
-            end
-            update_row_callback(row, item)
-        end
-
-        -- Delete rows that are no longer needed
-        for i = #rows_widget.myrows, #items + 1, -1 do
-            table.remove(rows_widget.myrows, i)
-            rows_widget:remove(i)
-        end
-    end
-
-    local is_update_running = false
-    local function update()
-        if is_update_running then return end
-        is_update_running = true
-
-        spinner_widget:start()
-        spinner_duration_widget:start()
-
-        awful.spawn.easy_async_with_shell(command, function(stdout)
-            process_json(stdout)
-
-            spinner_duration_widget:stop()
-            spinner_widget:stop()
-
-            is_update_running = false
-        end)
-    end
-
-    local timer = gears.timer {
-        timeout   = interval,
-        call_now  = true,
-        autostart = true,
-        callback  = update,
-    }
-
-    local function refresh_timer()
-        timer:again()
-        update()
-    end
-
-    out_widget:buttons(gears.table.join(
-        awful.button({}, 1, refresh_timer),
-        awful.button({}, 3, refresh_timer)
-    ))
-
-    return out_widget
-end
-
-local function create_horizontal_progress_bar_widget()
-    local chart_widget = wibox.widget {
-        widget = wibox.widget.progressbar,
-        max_value     = 1,
-        value         = 0.5,
-        forced_height = tile_size * 0.1,
-        background_color = beautiful.color_gray_dark,
-        color = beautiful.color_theme,
-    }
-    local text_widget = wibox.widget {
-        widget = wibox.widget.textbox,
-        text   = '?%',
-        align = 'center',
-        font = "sans " .. tostring(tile_size * 0.08)
-    }
-    local widget = wibox.widget {
-        chart_widget,
-        text_widget,
-        layout = wibox.layout.stack
-    }
-    widget.update = function(_, value)
-        chart_widget:set_value(value)
-        text_widget.text = tostring(value * 100) .. "%"
-    end
-    return widget
-end
-
-local function create_arcchart_widget()
-    local text_widget = wibox.widget {
-        widget = wibox.widget.textbox,
-        text   = '?%',
-        align = 'center',
-        font = "sans " .. tostring(tile_size * 0.06)
-    }
-    local chart_widget = wibox.container.arcchart(text_widget)
-    chart_widget.thickness = tile_size * 0.1
-    chart_widget.bg = beautiful.color_gray_dark
-    chart_widget.colors = { beautiful.color_theme }
-    chart_widget.min_value = 0
-    chart_widget.max_value = 1
-    chart_widget.value = 0.5
-    chart_widget.forced_width = tile_size * 0.5
-    chart_widget.forced_height = tile_size * 0.5
-    chart_widget.update = function(_, value)
-        chart_widget.value = value
-        text_widget.text = string.format("%.1f%%", value * 100)
-    end
-    return chart_widget
-end
 
 ----------------------------------------------------------------------------------- Tile widgets
 local function create_greeting_tile(user)
@@ -267,160 +47,9 @@ local function create_greeting_tile(user)
     return widget
 end
 
-local function create_disk_usage_tile(pai_setup_root)
-    local function create_label()
-        return wibox.widget {
-            widget = wibox.widget.textbox,
-            text   = "?",
-            align  = 'center',
-            font   = "sans " .. tostring(tile_size * 0.06),
-        }
-    end
-
-    local function create_row()
-        local vertical = wibox.layout.fixed.vertical()
-        local row = widget_wrappers.horizontal_margin(vertical, tile_size * 0.08)
-        row = wibox.widget(row)
-        row.spacing = tile_size * 0.02
-        row.chart = create_arcchart_widget()
-        row.mount = create_label()
-        row.device = create_label()
-        row.usage = create_label()
-        vertical:add(row.chart, row.device, row.mount, row.usage)
-        return row
-    end
-
-    local function update_row(row, item)
-        row.chart:update(item.used_gb / item.total_gb)
-        row.mount.text = "Device: " .. item.device_path
-        row.device.text = "Mount: " .. item.mount_path
-        row.usage.text = "Used: " .. item.used_gb .. "GiB / " .. item.total_gb .. "GiB"
-    end
-
-    local empty_results_widget = nil
-    local command = pai_setup_root .. "/steps/linux/gui/awesome/get_disk_usage.sh"
-    local interval = 5
-    local center_vertically = true
-    local center_horizontally = false
-    local horizontal_layout = true
-    local scroll = false
-    return create_json_oriented_script_widget(create_row, update_row, empty_results_widget, command, interval, horizontal_layout, center_vertically, center_horizontally, scroll)
-end
-
-local function create_repo_tile(pai_setup_root)
-    local max_labels = 3 -- labels beyond this count are ignored
-    local label_color = "#c94c4c"
-
-    local function create_textbox(color)
-        local textbox = wibox.widget.textbox()
-        local wrapped = wrap_caption(textbox, color)
-
-        function wrapped:set_text(new_text)
-            local new_text = new_text or ""
-            textbox.text = new_text
-            wrapped.visible = new_text ~= ""
-        end
-
-        return wrapped
-    end
-
-    local function create_row()
-        local row = wibox.layout.fixed.horizontal()
-        row.spacing = tile_size * 0.03
-
-        row.repo = create_textbox(beautiful.color_gray_dark)
-        row.main_branch = create_textbox(beautiful.color_theme)
-        row.current_branch = create_textbox(beautiful.color_theme)
-        row:add(row.repo, row.main_branch, row.current_branch)
-
-        row.labels = {}
-        for i = 1, max_labels do
-            row.labels[i] = create_textbox(label_color, "")
-            row:add(row.labels[i])
-        end
-        return row
-    end
-
-    local function update_row(row, item)
-        if item.vcs == "git" then
-            row.repo:set_text(" " .. item.path)
-            row.main_branch:set_text(" " .. item.main_branch)
-            row.current_branch:set_text(" " .. item.current_branch)
-        else
-            row.repo:set_text("  " .. item.path)
-            row.main_branch:set_text(nil)
-            row.current_branch:set_text(nil)
-        end
-
-        for i = 1, max_labels do
-            row.labels[i]:set_text(item.labels[i])
-        end
-    end
-
-    local empty_results_widget = nil
-    local command = pai_setup_root .. "/steps/linux/gui/awesome/get_repos.sh"
-    local interval = 10
-    local horizontal_layout = false
-    local center_vertically = false
-    local center_horizontally = false
-    local scroll = false
-    return create_json_oriented_script_widget(create_row, update_row, empty_results_widget, command, interval, horizontal_layout, center_vertically, center_horizontally, scroll)
-end
-
-local function create_system_usage_tile(pai_setup_root)
-    local interval = 2
-    local command = pai_setup_root .. "/steps/linux/gui/awesome/get_cpu_idle.sh"
-
-    local rows_layout = wibox.layout.fixed.vertical()
-    rows_layout.spacing = tile_size * 0.03
-    local bars = {} -- Not an AwesomeWM property
-
-    local function update(_, stdout)
-        if #bars == 0 then
-            local captions = {}
-            local max_width = 0
-
-            for line in stdout:gmatch("[^\r\n]+") do
-                local caption = wibox.widget.textbox()
-                caption.text = line:match("(%S+)")
-                caption.font = "sans " .. tostring(tile_size * 0.07)
-                table.insert(captions, caption)
-
-                local w = caption:get_preferred_size(screen.primary)
-                max_width = math.max(max_width, w)
-
-                table.insert(bars, create_horizontal_progress_bar_widget())
-            end
-
-            for i, caption in ipairs(captions) do
-                caption.forced_width = max_width + tile_size * 0.1  -- includes the gap before the bar
-                local row = wibox.layout.align.horizontal()
-                row:set_first(caption)
-                row:set_second(bars[i])
-                rows_layout:add(row)
-            end
-        end
-
-        local idx = 1
-        for line in stdout:gmatch("[^\r\n]+") do
-            local _, value = line:match("(%S+)%s+(%S+)")
-            bars[idx]:update(1 - tonumber(value) / 100)
-            idx = idx + 1
-        end
-    end
-
-    local widget = awful.widget.watch(command, interval, update, rows_layout)
-    return wibox.widget {
-        widget,
-        fill_horizontal = true,
-        valign = "center",
-        widget = wibox.container.place,
-    }
-end
-
 ----------------------------------------------------------------------------------- Main
 
-return function(visible_tag, pai_setup_root, user, screen, rpi_led_enabled)
+return function(visible_tag, user, screen)
     -- Main function composing the panel from above widgets
 
     -- Some size constants
@@ -434,20 +63,21 @@ return function(visible_tag, pai_setup_root, user, screen, rpi_led_enabled)
     root_layout.expand = false
     root_layout.homogeneous = true
     local function add_widget_to_grid(widget, col, row, colspan, rowspan)
+        if not widget.visible then
+            return -- disabled services (see DummyService) return hidden widgets, they don't get a tile
+        end
         local widget = widget_wrappers.margin(widget, tile_size * 0.04)
         widget = widget_wrappers.sized_bg(widget, beautiful.color_gray_light, colspan * tile_size, rowspan * tile_size)
         widget = wibox.widget(widget)
         root_layout:add_widget_at(widget, row, col, rowspan, colspan)
     end
     add_widget_to_grid(create_greeting_tile(user),                                     1, 1,   1, 2)
-    if rpi_led_enabled then
-        add_widget_to_grid(create_rpi_led_tile(pai_setup_root),                        1, 3,   1, 1)
-    end
-    add_widget_to_grid(create_repo_tile(pai_setup_root),                               2, 1,   4, 3)
-    add_widget_to_grid(create_system_usage_tile(pai_setup_root),                       6, 1,   3, 3)
+    add_widget_to_grid(get_rpi_led_service():create_home_panel_widget(screen),         1, 3,   1, 1)
+    add_widget_to_grid(get_repos_service():create_home_panel_widget(screen),           2, 1,   4, 3)
+    add_widget_to_grid(get_system_usage_service():create_home_panel_widget(screen),    6, 1,   3, 3)
     add_widget_to_grid(get_multimedia_sync_service():create_home_panel_widget(screen), 1, 4,   2, 1)
     add_widget_to_grid(get_spieven_service():create_home_panel_widget(screen),         3, 4,   2, 1)
-    add_widget_to_grid(create_disk_usage_tile(pai_setup_root),                         5, 4,   4, 1)
+    add_widget_to_grid(get_disk_usage_service():create_home_panel_widget(screen),      5, 4,   4, 1)
 
     -- Setup a wibox (a window) and embed the grid layout in it
     local rows, columns = root_layout:get_dimension()
