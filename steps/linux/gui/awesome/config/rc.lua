@@ -42,6 +42,7 @@ local get_multimedia_sync_service = require("services.multimedia_sync")
 local get_date_service = require("services.date")
 local get_volume_service = require("services.volume")
 local get_audio_switch_service = require("services.audio_switch")
+local get_memory_service = require("services.memory")
 
 
 
@@ -149,7 +150,6 @@ utils.enable_viewed_tag_preserving()
 screen.connect_signal("property::geometry", utils.set_wallpaper)
 
 -- Leaf widgets (screen-agnostic)
-local memory_widget = create_script_widget("memory.sh", {button_info}, 5)
 local packages_widget = create_script_widget("packages.sh", {button_info, button_action}, 60, " ?", "refresh:packages")
 local plex_widget = create_script_widget(pai_setup_steps .. "plex/status_bar_script.sh", {button_info, button_action}, 60)
 local trash_widget = create_script_widget("trash.sh", {button_info, button_terminate, button_action}, 60)
@@ -191,7 +191,7 @@ awful.screen.connect_for_each_screen(function(s)
         {
             layout = wibox.layout.fixed.horizontal,
             spacing = beautiful.widgets_group_margin,
-            widget_wrappers.grp({memory_widget}),
+            widget_wrappers.grp({get_memory_service():create_statusbar_widget(s)}),
             widget_wrappers.grp({
                 get_volume_service():create_statusbar_widget(s),
                 get_audio_switch_service():create_statusbar_widget(s),
