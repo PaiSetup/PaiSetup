@@ -80,7 +80,7 @@ return function(screen)
         end,
     }
 
-    awesome.connect_signal("refresh:volume", function()
+    awesome.connect_signal("volumeChanged", function()
         awful.spawn.easy_async_with_shell("pamixer --get-mute --get-volume", function(stdout)
             -- Parse output. Pamixer will print a line like "true 44"
             local is_muted, volume  = stdout:match("^(%S+)%s+(%S+)\n$")
@@ -101,11 +101,12 @@ return function(screen)
             -- Set visibility of an 'X' denoting whether sound is muted
             local widget_x= widget:get_children_by_id("text_x")[1]
             widget_x.visible = is_muted
-
-            -- Make the popup visible and start a timer that will hide it after some timeout
-            popup.visible = true
-            hide_timer:again()
         end)
+    end)
+
+    awesome.connect_signal("volumeBarShow", function()
+        popup.visible = true
+        hide_timer:again()
     end)
 
     return popup

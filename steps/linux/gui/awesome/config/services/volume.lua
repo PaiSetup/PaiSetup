@@ -14,7 +14,7 @@ function VolumeService.new()
         friendly_name = "Volume",
         command = script,
         interval = 60,
-        global_refresh_signal = "refresh:volume",
+        global_refresh_signal = "volumeChanged",
     }
 end
 
@@ -27,6 +27,7 @@ function VolumeService:create_statusbar_widget(screen)
         screen = screen,
         script = script,
         buttons = { 1, 4, 5 },
+        on_click_finished = function() awesome.emit_signal("volumeChanged") end,
     }
 end
 
