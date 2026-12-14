@@ -83,8 +83,12 @@ local function create_statusbar_widget(args)
     --                    data may be nil
     --  get_info (func) - function taking a show(text) callback, which it calls with text of the notification, either
     --                    right away or asynchronously. Service's data is never nil when it's called. Service's friendly
-    --                    name is the title
+    --                    name is the title. Optional
+    --  on_right_click (func) - function without parameters called on right click instead of showing get_info. For
+    --                          widgets which show their info by other means, e.g. statusbar scripts. Optional
     --  on_left_click (func) - function without parameters called on left click. Optional
+    --  on_scroll_up (func) - function without parameters called on scrolling up. Optional
+    --  on_scroll_down (func) - function without parameters called on scrolling down. Optional
 
     local service = args.service
     local widget = wibox.widget.textbox()
@@ -117,12 +121,9 @@ local function create_statusbar_widget(args)
     end
     track_statusbar_visibility(service, args.screen)
 
-    local buttons = gears.table.join(
-        awful.button({}, 2, function()
-            widget.my_notify_on_finish = true
-            service:refresh()
-        end),
-        awful.button({}, 3, function()
+    local on_right_click = args.on_right_click
+    if on_right_click == nil and args.get_info ~= nil then
+        on_right_click = function()
             local function show(text)
                 awful.spawn({ "notify-send", service.friendly_name, text })
             end
@@ -131,15 +132,62 @@ local function create_statusbar_widget(args)
             else
                 args.get_info(show)
             end
-        end)
-    )
-    if args.on_left_click ~= nil then
-        buttons = gears.table.join(buttons, awful.button({}, 1, args.on_left_click))
+        end
+    end
+
+    local buttons = awful.button({}, 2, function()
+        widget.my_notify_on_finish = true
+        service:refresh()
+    end)
+    local optional_callbacks = {
+        [1] = args.on_left_click,
+        [3] = on_right_click,
+        [4] = args.on_scroll_up,
+        [5] = args.on_scroll_down,
+    }
+    for button, callback in pairs(optional_callbacks) do -- nil callbacks aren't iterated
+        buttons = gears.table.join(buttons, awful.button({}, button, callback))
     end
     widget:buttons(buttons)
 
     widget:refresh()
     return widget
+end
+
+local function create_statusbar_script_widget(args)
+    -- Creates a statusbar widget for a service wrapping a statusbar script from gui/scripts_statusbar. Such a script
+    -- prints the text to display and, when called with a mouse button number as its argument, performs an action for
+    -- that button first (e.g. shows info with notify-send, opens an app). Button numbers match BUTTON_* environment
+    -- variables the scripts compare against. After the script handles a button, the service is refreshed.
+    -- Parameters (fields of args):
+    --  service (Service) - service running the script without arguments and keeping its raw output as data
+    --  screen (screen) - screen of the statusbar
+    --  script (string) - path to the script
+    --  buttons (table) - mouse buttons the script handles. Supported: 1 (left), 3 (right), 4 (scroll up), 5 (scroll down)
+    --  on_click_finished (func) - function without parameters called after the script handled a button. Optional
+    local service = args.service
+
+    local handlers = {}
+    for _, button in ipairs(args.buttons) do
+        handlers[button] = function()
+            awful.spawn.easy_async_with_shell(args.script .. " " .. button, function()
+                service:refresh()
+                if args.on_click_finished ~= nil then
+                    args.on_click_finished()
+                end
+            end)
+        end
+    end
+
+    return create_statusbar_widget {
+        service = service,
+        screen = args.screen,
+        get_text = function() return service.data or "" end,
+        on_left_click = handlers[1],
+        on_right_click = handlers[3],
+        on_scroll_up = handlers[4],
+        on_scroll_down = handlers[5],
+    }
 end
 
 local function create_home_panel_rows_widget(args)
@@ -331,5 +379,6 @@ return {
     create_spinner = create_spinner,
     is_home_panel_visible = is_home_panel_visible,
     create_statusbar_widget = create_statusbar_widget,
+    create_statusbar_script_widget = create_statusbar_script_widget,
     create_home_panel_rows_widget = create_home_panel_rows_widget,
 }

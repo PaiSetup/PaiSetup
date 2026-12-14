@@ -40,6 +40,8 @@ local create_volume_popup = require("widget.volume_popup")
 -- Services
 local get_multimedia_sync_service = require("services.multimedia_sync")
 local get_date_service = require("services.date")
+local get_volume_service = require("services.volume")
+local get_audio_switch_service = require("services.audio_switch")
 
 
 
@@ -148,15 +150,12 @@ screen.connect_signal("property::geometry", utils.set_wallpaper)
 
 -- Leaf widgets (screen-agnostic)
 local memory_widget = create_script_widget("memory.sh", {button_info}, 5)
-local volume_widget = create_script_widget("volume.sh", {button_action, button_scroll_up, button_scroll_down}, 60, nil, "refresh:volume")
 local packages_widget = create_script_widget("packages.sh", {button_info, button_action}, 60, " ?", "refresh:packages")
 local plex_widget = create_script_widget(pai_setup_steps .. "plex/status_bar_script.sh", {button_info, button_action}, 60)
-local audio_switch_widget = create_script_widget("audio_switch.sh", {button_info, button_action, button_scroll_up, button_scroll_down}, 10)
 local trash_widget = create_script_widget("trash.sh", {button_info, button_terminate, button_action}, 60)
 local tray_widget = create_tray_widget()
 local warnings_widget = create_script_widget(pai_setup_steps .. "spieven/spieven_checks.py", {button_action, button_terminate, button_info}, 4, "XDD", "refresh:warnings")
 local shutdown_popup_widget = create_callback_widget(function () toggle_shutdown_popup(pai_setup, terminal) end, "")
-audio_switch_widget:add_widget_to_update(volume_widget)
 
 -- Setup widgets for each screen
 awful.screen.connect_for_each_screen(function(s)
@@ -194,8 +193,8 @@ awful.screen.connect_for_each_screen(function(s)
             spacing = beautiful.widgets_group_margin,
             widget_wrappers.grp({memory_widget}),
             widget_wrappers.grp({
-                volume_widget,
-                audio_switch_widget,
+                get_volume_service():create_statusbar_widget(s),
+                get_audio_switch_service():create_statusbar_widget(s),
             }),
             widget_wrappers.grp({packages_widget}),
             widget_wrappers.grp({get_date_service():create_statusbar_widget(s)}),
