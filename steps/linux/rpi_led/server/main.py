@@ -92,43 +92,63 @@ class LedState:
 
 
 async def handle_client(reader, writer):
-    debug_log("Client connected")
+    # Remember which connection is the most recent one. Stale connections (e.g. left
+    # after a WiFi drop) time out later and must not disable LEDs of the new one.
+    global current_client_id
+    current_client_id += 1
+    client_id = current_client_id
+
+    debug_log(f"Client {client_id} connected")
     blink_config.off_time = 0.1
 
-    while True:
-        # Read line from the client and decode it as an ascii string. This could
-        # be more efficient if it worked on bytes instead, but I guess it's fine.
-        # It's not super perf-critical and it's a bit easier to test this way.
-        line = await reader.readline()
-        if not line:
-            break
-        line = line.decode().strip()
+    try:
+        while True:
+            # Read line from the client and decode it as an ascii string. This could
+            # be more efficient if it worked on bytes instead, but I guess it's fine.
+            # It's not super perf-critical and it's a bit easier to test this way.
+            #
+            # Client sends heartbeats regularly, so silence means it's gone. We cannot
+            # rely on receiving FIN, because it may never be sent (e.g. PC loses network
+            # before the client is killed during shutdown).
+            try:
+                line = await asyncio.wait_for(reader.readline(), client_timeout)
+            except asyncio.TimeoutError:
+                debug_log(f"Client {client_id} timed out")
+                break
+            if not line:
+                break
+            line = line.decode().strip()
 
-        # Break the input string into 4 tokens: three color components and one
-        # enabled_sections bitfield.
-        tokens = line.split(" ")
-        if len(tokens) != 4:
-            led_state.set_invalid_state()
-            debug_log(f'Request "{line}" invalid - must be 4 tokens.')
-            continue
+            # Break the input string into 4 tokens: three color components and one
+            # enabled_sections bitfield.
+            tokens = line.split(" ")
+            if len(tokens) != 4:
+                led_state.set_invalid_state()
+                debug_log(f'Request "{line}" invalid - must be 4 tokens.')
+                continue
 
-        # Convert them ints.
-        try:
-            tokens_int = [int(x) for x in tokens]
-        except ValueError:
-            debug_log(f'Request "{line}" invalid - must be ints.')
-            led_state.set_invalid_state()
-            continue
+            # Convert them ints.
+            try:
+                tokens_int = [int(x) for x in tokens]
+            except ValueError:
+                debug_log(f'Request "{line}" invalid - must be ints.')
+                led_state.set_invalid_state()
+                continue
 
-        # Set valid state.
-        color = tokens_int[0:3]
-        enabled_sections = tokens_int[3]
-        debug_log(f'Request "{line}" ok - color={color} enabled_sections={enabled_sections}')
-        led_state.set_on_state(color, enabled_sections)
-
-    debug_log("Client disconnected")
-    blink_config.off_time = 1
-    led_state.set_off_state()
+            # Set valid state.
+            color = tokens_int[0:3]
+            enabled_sections = tokens_int[3]
+            debug_log(f'Request "{line}" ok - color={color} enabled_sections={enabled_sections}')
+            led_state.set_on_state(color, enabled_sections)
+    except OSError as e:
+        debug_log(f"Client {client_id} connection error: {e}")
+    finally:
+        debug_log(f"Client {client_id} disconnected")
+        if client_id == current_client_id:
+            blink_config.off_time = 1
+            led_state.set_off_state()
+        writer.close()
+        await writer.wait_closed()
 
 
 class BlinkConfig:
@@ -219,6 +239,10 @@ led.initialize(pin_number, led_state.get_led_count())
 
 # Prepare global variable for blink config, so we can change it from other tasks.
 blink_config = BlinkConfig(1, 1)
+
+# Client connection tracking. Timeout must be comfortably above client's heartbeat interval (1s).
+current_client_id = 0
+client_timeout = 5
 
 # Main tasks
 loop = asyncio.get_event_loop()

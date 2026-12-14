@@ -98,8 +98,8 @@ class LedThread(Thread):
 
                 try:
                     self._communicate_with_server(sock)
-                except (BrokenPipeError, ConnectionResetError):
-                    print("LED: Disconnected")
+                except OSError as e:
+                    print(f"LED: Disconnected ({e})")
 
         print("LED: Finishing...")
 
@@ -200,6 +200,10 @@ class LedThread(Thread):
                         except BlockingIOError:
                             pass
 
+                        # Resend current state as a heartbeat. Server treats prolonged silence as a disconnect,
+                        # because a FIN packet may never reach it (e.g. network goes down before this process dies).
+                        self._send_to_server(sock, log=False)
+
                 # If update_event is set, ObserverThread gave us new data which can be sent to the RPI.
                 if self.update_event.is_set():
                     self.update_event.clear()
@@ -219,11 +223,12 @@ class LedThread(Thread):
                 if self.kill_event.is_set():
                     break
 
-    def _send_to_server(self, sock):
+    def _send_to_server(self, sock, log=True):
         self._last_send_time = time.time()
 
         message = self.led_state.to_message()
-        print(f'LED: sending "{message}" to RPI')
+        if log:
+            print(f'LED: sending "{message}" to RPI')
         binary_message = (message + "\n").encode("ascii")
         sock.sendall(binary_message)
 
