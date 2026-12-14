@@ -12,7 +12,7 @@ local json = require("utils.json")
 local naughty = require("naughty")
 local create_rpi_led_tile = require("widget.rpi_led_widget")
 
-local services_utils = require("services.utils")
+local services_utils = require("services.common.utils")
 local get_multimedia_sync_service = require("services.multimedia_sync")
 
 ----------------------------------------------------------------------------------- Global utils

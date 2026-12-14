@@ -1,6 +1,6 @@
 local awful = require("awful")
-local Service = require("services.service")
-local services_utils = require("services.utils")
+local Service = require("services.common.service")
+local services_utils = require("services.common.utils")
 
 ----------------------------------------------------------------------------------- Basic class definition
 local DateService = Service.derive {

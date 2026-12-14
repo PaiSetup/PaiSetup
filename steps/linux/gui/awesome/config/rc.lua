@@ -45,6 +45,7 @@ local get_audio_switch_service = require("services.audio_switch")
 local get_memory_service = require("services.memory")
 local get_packages_service = require("services.packages")
 local get_trash_service = require("services.trash")
+local get_plex_service = require("services.plex")
 
 
 
@@ -152,7 +153,6 @@ utils.enable_viewed_tag_preserving()
 screen.connect_signal("property::geometry", utils.set_wallpaper)
 
 -- Leaf widgets (screen-agnostic)
-local plex_widget = create_script_widget(pai_setup_steps .. "plex/status_bar_script.sh", {button_info, button_action}, 60)
 local tray_widget = create_tray_widget()
 local warnings_widget = create_script_widget(pai_setup_steps .. "spieven/spieven_checks.py", {button_action, button_terminate, button_info}, 4, "XDD", "refresh:warnings")
 local shutdown_popup_widget = create_callback_widget(function () toggle_shutdown_popup(pai_setup, terminal) end, "")
@@ -199,7 +199,7 @@ awful.screen.connect_for_each_screen(function(s)
             widget_wrappers.grp({get_packages_service():create_statusbar_widget(s)}),
             widget_wrappers.grp({get_date_service():create_statusbar_widget(s)}),
             widget_wrappers.grp({
-                plex_widget,
+                get_plex_service():create_statusbar_widget(s),
                 get_multimedia_sync_service():create_statusbar_widget(s),
                 get_trash_service():create_statusbar_widget(s),
                 tray_widget,

@@ -3,8 +3,8 @@ local awful = require("awful")
 local gears = require("gears")
 local beautiful = require("beautiful")
 local markup_utils = require("utils.markup")
-local Service = require("services.service")
-local services_utils = require("services.utils")
+local Service = require("services.common.service")
+local services_utils = require("services.common.utils")
 
 local script = os.getenv("PAI_SETUP_ROOT") .. "/steps/linux/encryption/sync_multimedia.sh"
 local terminal = os.getenv("TERMINAL_CMD")

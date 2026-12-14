@@ -158,19 +158,24 @@ local function create_statusbar_script_widget(args)
     -- Creates a statusbar widget for a service wrapping a statusbar script from gui/scripts_statusbar. Such a script
     -- prints the text to display and, when called with a mouse button number as its argument, performs an action for
     -- that button first (e.g. shows info with notify-send, opens an app). Button numbers match BUTTON_* environment
-    -- variables the scripts compare against. After the script handles a button, the service is refreshed.
+    -- variables the scripts compare against. After the script handles a button, the service is refreshed, except for
+    -- right click, which only shows info and doesn't change anything.
     -- Parameters (fields of args):
     --  service (Service) - service running the script without arguments and keeping its raw output as data
     --  screen (screen) - screen of the statusbar
     --  script (string) - path to the script
     --  buttons (table) - mouse buttons the script handles. Supported: 1 (left), 3 (right), 4 (scroll up), 5 (scroll down)
-    --  on_click_finished (func) - function without parameters called after the script handled a button. Optional
+    --  on_click_finished (func) - function without parameters called after the script handled a button other than
+    --                             right click. Optional
     local service = args.service
 
     local handlers = {}
     for _, button in ipairs(args.buttons) do
         handlers[button] = function()
             awful.spawn.easy_async_with_shell(args.script .. " " .. button, function()
+                if button == 3 then
+                    return -- right click only shows info
+                end
                 service:refresh()
                 if args.on_click_finished ~= nil then
                     args.on_click_finished()

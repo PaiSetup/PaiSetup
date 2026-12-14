@@ -1,5 +1,5 @@
-local Service = require("services.service")
-local services_utils = require("services.utils")
+local Service = require("services.common.service")
+local services_utils = require("services.common.utils")
 
 local script = os.getenv("PAI_SETUP_ROOT") .. "/steps/linux/gui/scripts_statusbar/audio_switch.sh"
 

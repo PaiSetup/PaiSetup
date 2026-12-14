@@ -18,6 +18,7 @@ class PlexStep(Step):
 
     def push_dependencies(self, dependency_dispatcher):
         dependency_dispatcher.add_packages("plex-media-server")
+        dependency_dispatcher.set_env("Plex", "IS_PLEX_ENABLED", 1)  # enables Plex widgets in the GUI
 
     def perform(self):
         plex_home = self._find_plex_home()
