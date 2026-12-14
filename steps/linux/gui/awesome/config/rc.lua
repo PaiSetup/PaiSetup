@@ -29,7 +29,8 @@ local app_keybindings = require("utils.app_keybindings")
 -- Custom widgets
 local create_script_widget = require("widget.script_widget")
 local create_callback_widget = require("widget.callback_widget")
-local create_home_panel = require("widget.home_panel")
+local HomePanel = require("widget.home_panel")
+local create_greeting_tile = require("widget.greeting_tile")
 local create_taglist = require("widget.taglist")
 local create_tasklist = require("widget.tasklist")
 local create_layout_box = require("widget.layout_box")
@@ -47,6 +48,10 @@ local get_plex_service = require("services.plex")
 local get_spieven_service = require("services.spieven")
 local get_shutdown_service = require("services.shutdown")
 local get_tray_service = require("services.tray")
+local get_rpi_led_service = require("services.rpi_led")
+local get_repos_service = require("services.repos")
+local get_system_usage_service = require("services.system_usage")
+local get_disk_usage_service = require("services.disk_usage")
 
 
 
@@ -126,7 +131,7 @@ awful.layout.layouts = {
 
 
 
------------------------------------------------------------------------------------ Top bar
+----------------------------------------------------------------------------------- Top bar and home panel
 
 -- Definition of custom tags
 local tags = {
@@ -138,21 +143,12 @@ local tags = {
     home = "",
 }
 local default_tag_index = 3
-function get_home_tag(screen)
-    local home_tag_screen = screen
-    if home_tag_screen == nil then
-        home_tag_screen = awful.screen.focused()
-    end
-    return awful.tag.find_by_name(home_tag_screen, tags.home)
-end
 
 -- Preserve tags after restart
 utils.enable_viewed_tag_preserving()
 
 -- Re-set wallpaper when a screen's geometry changes (e.g. different resolution)
 screen.connect_signal("property::geometry", utils.set_wallpaper)
-
--- Leaf widgets (screen-agnostic)
 
 -- Setup widgets for each screen
 awful.screen.connect_for_each_screen(function(s)
@@ -165,9 +161,15 @@ awful.screen.connect_for_each_screen(function(s)
         tag.gap_single_client = false
     end
 
-    -- Setup home tag and panel
-    get_home_tag(s).is_home = true
-    create_home_panel(tags.home, user, s)
+    -- Setup home panel
+    local home_panel = HomePanel.new { screen = s, visible_tag = tags.home }
+    home_panel:add_widget_to_grid(create_greeting_tile(home_panel, user),                              1, 1,   1, 2)
+    home_panel:add_widget_to_grid(get_rpi_led_service():create_home_panel_widget(home_panel),          1, 3,   1, 1)
+    home_panel:add_widget_to_grid(get_repos_service():create_home_panel_widget(home_panel),            2, 1,   4, 3)
+    home_panel:add_widget_to_grid(get_system_usage_service():create_home_panel_widget(home_panel),     6, 1,   3, 3)
+    home_panel:add_widget_to_grid(get_multimedia_sync_service():create_home_panel_widget(home_panel),  1, 4,   2, 1)
+    home_panel:add_widget_to_grid(get_spieven_service():create_home_panel_widget(home_panel),          3, 4,   2, 1)
+    home_panel:add_widget_to_grid(get_disk_usage_service():create_home_panel_widget(home_panel),       5, 4,   4, 1)
 
     -- Setup a popup for volume change
     create_volume_popup(s)
@@ -221,7 +223,7 @@ beautiful.menubar_border_width = awful.screen.focused().mywibox.border_width
 
 function toggle_home_tag()
     local home_tag_screen = awful.screen.focused()
-    local home_tag = get_home_tag(home_tag_screen)
+    local home_tag = HomePanel.get_home_tag(home_tag_screen)
     local current_tag = home_tag_screen.selected_tag
 
     if current_tag == home_tag then

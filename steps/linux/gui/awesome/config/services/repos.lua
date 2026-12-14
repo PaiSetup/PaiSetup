@@ -3,8 +3,6 @@ local beautiful = require("beautiful")
 local Service = require("services.common.service")
 local services_utils = require("services.common.utils")
 
-local tile_size = services_utils.tile_size
-
 
 ----------------------------------------------------------------------------------- Basic class definition
 -- Queries state of repositories on this machine. Data is an array of repos with VCS, branches and labels.
@@ -24,13 +22,13 @@ end
 
 
 ----------------------------------------------------------------------------------- Widget creation
-function ReposService:create_home_panel_widget(screen)
+function ReposService:create_home_panel_widget(home_panel)
     local max_labels = 3 -- labels beyond this count are ignored
     local label_color = "#c94c4c"
 
     local function create_textbox(color)
         local textbox = wibox.widget.textbox()
-        local wrapped = services_utils.wrap_caption(textbox, color)
+        local wrapped = services_utils.wrap_caption(home_panel, textbox, color)
 
         function wrapped:set_text(new_text)
             local new_text = new_text or ""
@@ -43,7 +41,7 @@ function ReposService:create_home_panel_widget(screen)
 
     local function create_row()
         local row = wibox.layout.fixed.horizontal()
-        row.spacing = tile_size * 0.03
+        row.spacing = home_panel.tile_size * 0.03
 
         row.repo = create_textbox(beautiful.color_gray_dark)
         row.main_branch = create_textbox(beautiful.color_theme)
@@ -76,7 +74,7 @@ function ReposService:create_home_panel_widget(screen)
 
     return services_utils.create_home_panel_rows_widget {
         service = self,
-        screen = screen,
+        home_panel = home_panel,
         create_row = create_row,
         update_row = update_row,
         empty_results_widget = nil,

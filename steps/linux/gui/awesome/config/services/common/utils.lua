@@ -5,16 +5,11 @@ local lgi = require("lgi")
 local beautiful = require("beautiful")
 local widget_wrappers = require("widget.wrappers")
 local markup_utils = require("utils.markup")
-local dpi = require("beautiful.xresources").apply_dpi
 
--- The home panel is a grid layout. This constant represent the size of one cell in the layout.
--- All font sizes, margins, spacings, paddings, widget sizes should be some multiple of this value
-local tile_size = dpi(200)
-
-local function wrap_caption(caption, bg)
+local function wrap_caption(home_panel, caption, bg)
     -- Helper function to wrap text boxes with a couple of containers to make them look prettier
     caption.valign = 'bottom'
-    caption = widget_wrappers.margin(caption, tile_size * 0.023)
+    caption = widget_wrappers.margin(caption, home_panel.tile_size * 0.023)
     caption = widget_wrappers.bg(caption, bg)
     caption = wibox.widget(caption)
     return caption
@@ -57,11 +52,6 @@ local function create_spinner(size)
     return w
 end
 
-local function is_home_panel_visible(s)
-    local tag = s.selected_tag
-    return tag ~= nil and tag.is_home == true
-end
-
 local function track_statusbar_visibility(service, bar_screen)
     -- Statusbar is always visible, so its widget counts as visible until its screen is removed
     service:inc_visibility()
@@ -70,29 +60,6 @@ local function track_statusbar_visibility(service, bar_screen)
             service:dec_visibility()
         end
     end)
-end
-
-local function track_home_panel_visibility(service, panel_screen)
-    -- Reports visibility of the home panel to the service, so it doesn't run its command while nobody can see it
-    local is_counted_visible = false
-    local function set_counted_visible(value)
-        if value == is_counted_visible then return end
-        is_counted_visible = value
-        if value then
-            service:inc_visibility()
-        else
-            service:dec_visibility()
-        end
-    end
-    panel_screen:connect_signal("tag::history::update", function()
-        set_counted_visible(is_home_panel_visible(panel_screen))
-    end)
-    screen.connect_signal("removed", function(s)
-        if s == panel_screen then
-            set_counted_visible(false)
-        end
-    end)
-    set_counted_visible(is_home_panel_visible(panel_screen))
 end
 
 local function create_statusbar_widget(args)
@@ -232,7 +199,7 @@ local function create_home_panel_rows_widget(args)
     -- callbacks specified by the caller. Clicking the tile refreshes the service.
     -- Parameters (fields of args):
     --  service (Service) - service providing the data
-    --  screen (screen) - screen of the home panel; the service is told whether the panel is visible
+    --  home_panel (HomePanel) - panel the widget is created for; the service is told whether the panel is visible
     --  create_row (func) - function without parameter returning a widget
     --  update_row (func) - function taking a widget (result of create_row) and an element of the array
     --  empty_results_widget (widget) - used whenever the array is empty. Not used when service's data is nil (invalid). Optional
@@ -245,7 +212,7 @@ local function create_home_panel_rows_widget(args)
     local layout_type = args.horizontal_layout and wibox.layout.fixed.horizontal or wibox.layout.fixed.vertical
 
     local rows_widget = layout_type()
-    rows_widget.spacing = tile_size * 0.03
+    rows_widget.spacing = args.home_panel.tile_size * 0.03
     rows_widget.myrows = {} -- my custom field, not a part of AwesomeWM
 
     local empty_results_widget = args.empty_results_widget
@@ -311,7 +278,7 @@ local function create_home_panel_rows_widget(args)
             spinner_duration_widget,
             spinner_widget,
             layout = wibox.layout.fixed.horizontal,
-            spacing = tile_size * 0.04,
+            spacing = args.home_panel.tile_size * 0.04,
         },
     }
 
@@ -376,7 +343,7 @@ local function create_home_panel_rows_widget(args)
         start_spinner(lgi.GLib.get_monotonic_time())
     end
 
-    track_home_panel_visibility(service, args.screen)
+    args.home_panel:track_visibility(service)
 
     local function refresh_service()
         service:refresh()
@@ -390,11 +357,8 @@ local function create_home_panel_rows_widget(args)
 end
 
 return {
-    tile_size = tile_size,
     wrap_caption = wrap_caption,
     create_spinner = create_spinner,
-    is_home_panel_visible = is_home_panel_visible,
-    track_home_panel_visibility = track_home_panel_visibility,
     create_statusbar_widget = create_statusbar_widget,
     create_statusbar_script_widget = create_statusbar_script_widget,
     create_hidden_statusbar_widget = create_hidden_statusbar_widget,

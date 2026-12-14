@@ -34,7 +34,7 @@ function DummyService:create_statusbar_widget(screen)
     return services_utils.create_hidden_statusbar_widget()
 end
 
-function DummyService:create_home_panel_widget(screen)
+function DummyService:create_home_panel_widget(home_panel)
     local widget = wibox.widget.textbox()
     widget.visible = false
     return widget

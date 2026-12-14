@@ -6,7 +6,6 @@ local dpi = require("beautiful.xresources").apply_dpi
 local create_toggle_button = require("widget.toggle_button")
 local Service = require("services.common.service")
 local DummyService = require("services.common.dummy_service")
-local services_utils = require("services.common.utils")
 
 local client_dir = os.getenv("PAI_SETUP_ROOT") .. "/steps/linux/rpi_led/client"
 
@@ -70,7 +69,7 @@ end
 
 
 ----------------------------------------------------------------------------------- Widget creation
-function RpiLedService:create_home_panel_widget(screen)
+function RpiLedService:create_home_panel_widget(home_panel)
     -- Widgets are updated from the service's data. While doing so, their callbacks must not send the state back.
     -- This also applies during construction, because toggle buttons call their callback with the initial value.
     local is_updating_from_data = true
@@ -91,11 +90,11 @@ function RpiLedService:create_home_panel_widget(screen)
 
     local brightness_slider = wibox.widget.slider()
     brightness_slider.bar_shape = gears.shape.rounded_rect
-    brightness_slider.bar_height = dpi(10)
+    brightness_slider.bar_height = dpi(10, home_panel.screen)
     brightness_slider.bar_color = beautiful.color_gray_dark
     brightness_slider.handle_color = beautiful.color_theme
     brightness_slider.handle_shape = gears.shape.circle
-    brightness_slider.handle_width = dpi(25)
+    brightness_slider.handle_width = dpi(25, home_panel.screen)
     brightness_slider:connect_signal("property::value", function()
         if not is_updating_from_data then
             self:set_brightness(brightness_slider.value)
@@ -103,7 +102,7 @@ function RpiLedService:create_home_panel_widget(screen)
     end)
 
     local buttons_layout = wibox.layout.flex.horizontal()
-    buttons_layout.spacing = dpi(10)
+    buttons_layout.spacing = dpi(10, home_panel.screen)
     for _, button in ipairs(section_buttons) do
         buttons_layout:add(button)
     end
@@ -133,7 +132,7 @@ function RpiLedService:create_home_panel_widget(screen)
     for signal, callback in pairs(widget.my_service_callbacks) do
         self:weak_connect_signal(signal, callback)
     end
-    services_utils.track_home_panel_visibility(self, screen)
+    home_panel:track_visibility(self)
     update()
 
     return widget

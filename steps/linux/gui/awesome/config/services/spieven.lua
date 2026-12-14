@@ -67,11 +67,11 @@ function SpievenService:create_statusbar_widget(screen)
     }
 end
 
-function SpievenService:create_home_panel_widget(screen)
+function SpievenService:create_home_panel_widget(home_panel)
     local function create_textbox(color, initial_text)
         local text = wibox.widget.textbox()
         text.text = initial_text
-        local row = services_utils.wrap_caption(text, color)
+        local row = services_utils.wrap_caption(home_panel, text, color)
         row.text = text
         return row
     end
@@ -85,11 +85,11 @@ function SpievenService:create_home_panel_widget(screen)
     end
 
     local empty_results_widget = create_textbox("#008800", "✅ No warnings")
-    empty_results_widget.text.font = "sans " .. tostring(services_utils.tile_size * 0.1)
+    empty_results_widget.text.font = "sans " .. tostring(home_panel.tile_size * 0.1)
 
     return services_utils.create_home_panel_rows_widget {
         service = self,
-        screen = screen,
+        home_panel = home_panel,
         create_row = create_row,
         update_row = update_row,
         empty_results_widget = empty_results_widget,
