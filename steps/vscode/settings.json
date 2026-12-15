@@ -31,5 +31,7 @@
     "go.formatTool": "goimports",
     "go.coverOnTestPackage": false,
     "search.experimental.useIgnoreFilesInFindFiles": true,
-    "search.useIgnoreFiles": false
+    "search.useIgnoreFiles": false,
+    "diffEditor.renderSideBySide": true,
+    "diffEditor.useInlineViewWhenSpaceIsLimited": false
 }
