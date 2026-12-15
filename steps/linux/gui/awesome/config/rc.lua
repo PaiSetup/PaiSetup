@@ -199,8 +199,14 @@ end)
 
 ----------------------------------------------------------------------------------- Configure menubar
 menubar.utils.terminal = terminal -- Set the terminal for applications that require it
-menubar.geometry = awful.screen.focused().mywibox:geometry()
-beautiful.menubar_border_width = awful.screen.focused().mywibox.border_width
+
+function show_menubar()
+    -- Menubar covers the statusbar of the focused screen. Its geometry is read on every show, so we update it each time.
+    local s = awful.screen.focused()
+    menubar.geometry = s.mywibox:geometry()
+    beautiful.menubar_border_width = s.mywibox.border_width
+    menubar.show(s)
+end
 
 
 
@@ -244,7 +250,7 @@ globalkeys = gears.table.join(
     awful.key({ modkey,    "Shift" }, "h",         hotkeys_popup.show_help,                                    {description = "show help",           group = "AwesomeWM"}),
     awful.key({ modkey,    "Shift" }, "BackSpace", function () get_shutdown_service():toggle_popup()      end, {description = "show shutdown popup", group = "AwesomeWM"}),
     awful.key({ "Control", "Shift" }, "BackSpace", function () get_shutdown_service():toggle_popup()      end, {description = "show shutdown popup", group = "AwesomeWM"}),
-    awful.key({ modkey             }, "z",         function () menubar.show()                             end, {description = "show the menubar",    group = "launcher"}),
+    awful.key({ modkey             }, "t",         show_menubar                                                , {description = "show the menubar",    group = "launcher"}),
 
     --------------------------- Layout control
     awful.key(           { modkey }, "c", unfloat_all_clients                                , {description = "unfloat all visible clients",  group = "layout"}),
