@@ -26,7 +26,10 @@ function AudioSwitchService:create_statusbar_widget(screen)
         screen = screen,
         script = script,
         buttons = { 1, 3, 4, 5 },
-        on_click_finished = function() awesome.emit_signal("volumeChanged") end,
+        on_click_finished = function()
+            awesome.emit_signal("volumeChanged")
+            awesome.emit_signal("audioSwitched")
+        end,
     }
 end
 

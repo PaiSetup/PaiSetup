@@ -1,10 +1,9 @@
 local wibox = require("wibox")
 local awful = require("awful")
-local gears = require("gears")
 local beautiful = require("beautiful")
 local widget_wrappers = require("widget.wrappers")
-local rules_utils = require("utils.rules")
 local dpi = require("beautiful.xresources").apply_dpi
+local cairo = require("lgi").cairo
 
 ----------------------------------------------------------------------------------- Basic class definition
 -- Home panel is a window displayed on the home tag of a screen. It contains a grid of tiles, which are added by the
@@ -16,7 +15,7 @@ function HomePanel.new(args)
     -- Creates an empty home panel. Tiles are added with add_widget_to_grid().
     -- Parameters (fields of args):
     --  screen (screen) - screen to display the panel on
-    --  visible_tag (string) - name of the home tag, used for the cava client rule
+    --  visible_tag (string) - name of the home tag
     local self = setmetatable({}, HomePanel)
     self.screen = args.screen
 
@@ -54,7 +53,7 @@ function HomePanel.new(args)
     self:refresh_visibility()
     self.screen:connect_signal("tag::history::update", function() self:refresh_visibility() end)
 
-    self:launch_cava(args.visible_tag)
+    self:launch_cava()
     return self
 end
 
@@ -108,25 +107,57 @@ end
 
 
 ----------------------------------------------------------------------------------- Methods
-function HomePanel:launch_cava(visible_tag)
+function HomePanel:launch_cava()
     -- Launch cava audio visualizer on the bottom of the screen.
     --
-    -- We need to define an awful.rule to set some properties to make it look good. Because this rule depend on screen resolution, it
-    -- will have to be different for each screen. Hence, we generate a separate client class for each screen, so they are distinguishable.
+    -- The client is recognized by its pid. When it appears, we move it to the home tag of our screen and make it a
+    -- borderless, unfocusable, unclickable window stretched along the bottom edge. Its geometry follows later geometry
+    -- changes of the screen.
     --
     -- Another nitpick is killing the old client before AwesomeWM restarts. Fortunately there is an 'exit' signal that we can use.
     local s = self.screen
-    local client_class = "HOME_CAVA" .. s.index
-    local cava_pid = awful.spawn('alacritty --class ' .. client_class .. ' --option window.opacity=0 --command cava')
+    local height_percentage = 0.3
+    local cava_pid = awful.spawn('alacritty --option window.opacity=0 --command cava')
     awesome.connect_signal('exit', function(reason_restart)
         awful.spawn("kill -9 " .. cava_pid) -- kill the client before restarting
     end)
-    awful.rules.rules = gears.table.join(
-        awful.rules.rules,
-        {
-            rules_utils.get_home_panel_cava_rule(visible_tag, client_class, s.geometry.width, s.geometry.height, 0.3)
+
+    -- Cava binds to the default output when it starts. Make it reload its config after the output changes, so it
+    -- binds to the new one. The pid is of the terminal, so we have to signal its cava child process.
+    awesome.connect_signal("audioSwitched", function()
+        awful.spawn("pkill -USR1 -x cava -P " .. cava_pid)
+    end)
+
+    local function update_client_geometry()
+        if self.cava_client == nil or not self.cava_client.valid then
+            return
+        end
+        local geometry = s.geometry
+        local height = math.floor(geometry.height * height_percentage)
+        self.cava_client:geometry {
+            x = geometry.x,
+            -- Terminals snap their size to a grid of characters and the additional 20 pixels make sure it's really
+            -- snapped to bottom.
+            y = geometry.y + geometry.height - height + dpi(20, s),
+            width = geometry.width,
+            height = height,
         }
-    )
+    end
+
+    client.connect_signal("manage", function(c)
+        if c.pid == cava_pid then
+            self.cava_client = c
+            c.is_home_panel = true -- custom property, not a part of AwesomeWM. Set first, so moving to home tag is allowed
+            c.focusable = false
+            c.floating = true
+            c.size_hints_honor = false
+            c.border_width = 0
+            c.shape_input = cairo.ImageSurface(cairo.Format.A1, 0, 0)._native -- empty input shape, mouse goes through the window
+            c:move_to_tag(HomePanel.get_home_tag(s)) -- also moves the client to our screen
+            update_client_geometry()
+        end
+    end)
+    s:connect_signal("property::geometry", update_client_geometry)
 end
 
 
