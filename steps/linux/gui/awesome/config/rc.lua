@@ -30,7 +30,6 @@ local create_greeting_tile = require("widget.greeting_tile")
 local create_taglist = require("widget.taglist")
 local create_tasklist = require("widget.tasklist")
 local create_layout_box = require("widget.layout_box")
-local create_volume_popup = require("widget.volume_popup")
 
 -- Services
 local get_multimedia_sync_service = require("services.multimedia_sync")
@@ -158,7 +157,7 @@ awful.screen.connect_for_each_screen(function(s)
     home_panel:add_widget_to_grid(get_disk_usage_service():create_home_panel_widget(home_panel),       5, 4,   4, 1)
 
     -- Setup a popup for volume change
-    create_volume_popup(s)
+    get_volume_service():create_popup_widget(s)
 
     -- Create the bar
     s.mywibox = awful.wibar({ position = "top", screen = s, })
