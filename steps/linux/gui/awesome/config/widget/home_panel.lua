@@ -2,6 +2,7 @@ local wibox = require("wibox")
 local awful = require("awful")
 local beautiful = require("beautiful")
 local widget_wrappers = require("widget.wrappers")
+local utils = require("utils.utils")
 local dpi = require("beautiful.xresources").apply_dpi
 local cairo = require("lgi").cairo
 
@@ -53,6 +54,9 @@ function HomePanel.new(args)
     self:refresh_visibility()
     self.screen:connect_signal("tag::history::update", function() self:refresh_visibility() end)
 
+    -- The panel may be visible when its screen is removed. It wouldn't be refreshed anymore, so hide it for good.
+    utils.on_screen_removed(self.screen, function() self.wibox.visible = false end)
+
     self:launch_cava()
     return self
 end
@@ -82,7 +86,6 @@ end
 
 function HomePanel:track_visibility(service)
     -- Reports visibility of the home panel to the service, so it doesn't run its command while nobody can see it
-    local panel_screen = self.screen
     local is_counted_visible = false
     local function set_counted_visible(value)
         if value == is_counted_visible then return end
@@ -93,14 +96,10 @@ function HomePanel:track_visibility(service)
             service:dec_visibility()
         end
     end
-    panel_screen:connect_signal("tag::history::update", function()
+    self.screen:connect_signal("tag::history::update", function()
         set_counted_visible(self:is_visible())
     end)
-    screen.connect_signal("removed", function(s)
-        if s == panel_screen then
-            set_counted_visible(false)
-        end
-    end)
+    utils.on_screen_removed(self.screen, function() set_counted_visible(false) end)
     set_counted_visible(self:is_visible())
 end
 
@@ -115,16 +114,20 @@ function HomePanel:launch_cava()
     -- changes of the screen.
     --
     -- Another nitpick is killing the old client before AwesomeWM restarts. Fortunately there is an 'exit' signal that we can use.
+    -- It also has to be killed when the screen is removed, otherwise AwesomeWM would move it to another screen.
     local s = self.screen
     local height_percentage = 0.3
     local cava_pid = awful.spawn('alacritty --option window.opacity=0 --command cava')
-    awesome.connect_signal('exit', function(reason_restart)
+    utils.connect_signal_for_screen(s, awesome, "exit", function(reason_restart)
         awful.spawn("kill -9 " .. cava_pid) -- kill the client before restarting
+    end)
+    utils.on_screen_removed(s, function()
+        awful.spawn("kill -9 " .. cava_pid)
     end)
 
     -- Cava binds to the default output when it starts. Make it reload its config after the output changes, so it
     -- binds to the new one. The pid is of the terminal, so we have to signal its cava child process.
-    awesome.connect_signal("audioSwitched", function()
+    utils.connect_signal_for_screen(s, awesome, "audioSwitched", function()
         awful.spawn("pkill -USR1 -x cava -P " .. cava_pid)
     end)
 
@@ -144,8 +147,9 @@ function HomePanel:launch_cava()
         }
     end
 
-    client.connect_signal("manage", function(c)
+    local function on_manage(c)
         if c.pid == cava_pid then
+            client.disconnect_signal("manage", on_manage) -- there's only one cava client, no need to check other clients
             self.cava_client = c
             c.is_home_panel = true -- custom property, not a part of AwesomeWM. Set first, so moving to home tag is allowed
             c.focusable = false
@@ -156,7 +160,8 @@ function HomePanel:launch_cava()
             c:move_to_tag(HomePanel.get_home_tag(s)) -- also moves the client to our screen
             update_client_geometry()
         end
-    end)
+    end
+    utils.connect_signal_for_screen(s, client, "manage", on_manage)
     s:connect_signal("property::geometry", update_client_geometry)
 end
 

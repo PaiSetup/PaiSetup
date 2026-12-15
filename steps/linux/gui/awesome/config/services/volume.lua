@@ -6,6 +6,7 @@ local dpi = require("beautiful.xresources").apply_dpi
 local markup_utils = require("utils.markup")
 local Service = require("services.common.service")
 local services_utils = require("services.common.utils")
+local utils = require("utils.utils")
 
 local scripts_dir = os.getenv("PAI_SETUP_ROOT") .. "/steps/linux/gui/scripts"
 
@@ -166,16 +167,7 @@ function VolumeService:create_popup_widget(s)
     end
     update()
 
-    -- Global signals cannot be connected weakly, so disconnect when the screen is gone. Otherwise the popup would be
-    -- kept alive forever. The removal handler references the popup too, so it disconnects itself as well.
-    awesome.connect_signal("volumeBarShow", show)
-    local function on_screen_removed(removed_screen)
-        if removed_screen == s then
-            awesome.disconnect_signal("volumeBarShow", show)
-            screen.disconnect_signal("removed", on_screen_removed)
-        end
-    end
-    screen.connect_signal("removed", on_screen_removed)
+    utils.connect_signal_for_screen(s, awesome, "volumeBarShow", show)
 
     return popup
 end

@@ -5,7 +5,7 @@ local beautiful = require("beautiful")
 local dpi = require("beautiful.xresources").apply_dpi
 local Service = require("services.common.service")
 local services_utils = require("services.common.utils")
-local capi = { screen = screen } -- global screen class, shadowed by screen parameters below
+local utils = require("utils.utils")
 
 ----------------------------------------------------------------------------------- Basic class definition
 -- Gives access to the system tray, displayed in a popup below the statusbar. There's nothing to query, so the command
@@ -127,17 +127,26 @@ end
 
 
 ----------------------------------------------------------------------------------- Widget creation
-function TrayService:create_statusbar_widget(screen)
-    if screen ~= capi.screen.primary then
+function TrayService:create_statusbar_widget(s)
+    if s ~= screen.primary then
         return services_utils.create_hidden_statusbar_widget()
     end
 
     self.statusbar_widget = services_utils.create_statusbar_widget {
         service = self,
-        screen = screen,
+        screen = s,
         get_text = function() return self.is_open and "\u{F0D7}" or "\u{F054}" end,
         on_left_click = function() self:toggle_popup() end,
     }
+
+    -- Drop the widget together with its screen. Close the popup, because there's no button to close it anymore.
+    utils.on_screen_removed(s, function()
+        self.statusbar_widget = nil
+        if self.is_open then
+            self:toggle_popup()
+        end
+    end)
+
     return self.statusbar_widget
 end
 

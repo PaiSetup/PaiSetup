@@ -15,6 +15,25 @@ local function set_wallpaper(s)
     end
 end
 
+local function on_screen_removed(s, callback)
+    -- Calls callback(s) once, when screen s is removed. Used to clean up things tied to a screen.
+    local function handler(removed_screen)
+        if removed_screen == s then
+            screen.disconnect_signal("removed", handler)
+            callback(s)
+        end
+    end
+    screen.connect_signal("removed", handler)
+end
+
+local function connect_signal_for_screen(s, target, signal, callback)
+    -- Connects callback to a signal of a global object (awesome, client, screen, tag) for as long as screen s exists.
+    -- Global signals are never collected, so without disconnecting, everything the callback references would be kept
+    -- alive after the screen is removed. The callback may still be disconnected earlier with target.disconnect_signal().
+    target.connect_signal(signal, callback)
+    on_screen_removed(s, function() target.disconnect_signal(signal, callback) end)
+end
+
 local function taglist_square_top_rect(color)
     local img = cairo.ImageSurface(cairo.Format.ARGB32, 50, 3)
     local cr = cairo.Context(img)
@@ -160,6 +179,8 @@ end
 
 return {
     set_wallpaper = set_wallpaper,
+    on_screen_removed = on_screen_removed,
+    connect_signal_for_screen = connect_signal_for_screen,
     enable_viewed_tag_preserving = enable_viewed_tag_preserving,
     taglist_square_top_rect = taglist_square_top_rect,
     get_per_tag_keys = get_per_tag_keys,

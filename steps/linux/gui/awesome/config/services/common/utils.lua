@@ -5,6 +5,7 @@ local lgi = require("lgi")
 local beautiful = require("beautiful")
 local widget_wrappers = require("widget.wrappers")
 local markup_utils = require("utils.markup")
+local utils = require("utils.utils")
 
 local function wrap_caption(home_panel, caption, bg)
     -- Helper function to wrap text boxes with a couple of containers to make them look prettier
@@ -55,11 +56,7 @@ end
 local function track_statusbar_visibility(service, bar_screen)
     -- Statusbar is always visible, so its widget counts as visible until its screen is removed
     service:inc_visibility()
-    screen.connect_signal("removed", function(s)
-        if s == bar_screen then
-            service:dec_visibility()
-        end
-    end)
+    utils.on_screen_removed(bar_screen, function() service:dec_visibility() end)
 end
 
 local function create_statusbar_widget(args)
