@@ -20,7 +20,7 @@ function DummyService.new()
 end
 
 function DummyService.create_or_dummy(env_name, create_service)
-    if os.getenv(env_name) == "1" or true then
+    if os.getenv(env_name) == "1" then
         return create_service()
     else
         return DummyService.new()
