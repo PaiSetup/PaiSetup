@@ -9,7 +9,8 @@ local utils = require("utils.utils")
 
 ----------------------------------------------------------------------------------- Basic class definition
 -- Gives access to the system tray, displayed in a popup below the statusbar. There's nothing to query, so the command
--- is a dummy. X11 allows only one system tray, so the popup and its statusbar widget exist only on the primary screen.
+-- is a dummy. X11 allows only one system tray, so the popup and its statusbar widget are shown only on the primary
+-- screen. The primary screen changes when it's disconnected, so each screen has a widget, hidden unless it's primary.
 local TrayService = Service.derive {
     parse_output = Service.parse_raw_output,
 }
@@ -21,7 +22,7 @@ function TrayService.new()
         command = function() return "" end,
         interval = 3600,
     }
-    self.statusbar_widget = nil -- the only statusbar widget, on the primary screen
+    self.statusbar_widgets = {} -- statusbar widgets keyed by their screens
     self.is_open = false -- target state of the popup, it may still be animating towards it
     self:create_popup()
     return self
@@ -56,6 +57,7 @@ function TrayService:create_popup()
         maximum_height = 1,
         hide_on_right_click = false,
     }
+    utils.move_off_removed_screens(self.popup)
     self.popup:connect_signal("button::press", function(_, _, _, button)
         if button == 1 or button == 3 then
             self:toggle_popup()
@@ -119,8 +121,8 @@ function TrayService:toggle_popup()
         self.animation_timer:start()
     end
 
-    if self.statusbar_widget ~= nil then
-        self.statusbar_widget:refresh() -- its icon shows whether the popup is open
+    for _, widget in pairs(self.statusbar_widgets) do
+        widget:refresh() -- its icon shows whether the popup is open
     end
 end
 
@@ -128,26 +130,29 @@ end
 
 ----------------------------------------------------------------------------------- Widget creation
 function TrayService:create_statusbar_widget(s)
-    if s ~= screen.primary then
-        return services_utils.create_hidden_statusbar_widget()
-    end
-
-    self.statusbar_widget = services_utils.create_statusbar_widget {
+    local widget = services_utils.create_statusbar_widget {
         service = self,
         screen = s,
         get_text = function() return self.is_open and "\u{F0D7}" or "\u{F054}" end,
         on_left_click = function() self:toggle_popup() end,
     }
+    self.statusbar_widgets[s] = widget
 
-    -- Drop the widget together with its screen. Close the popup, because there's no button to close it anymore.
+    local function update_visibility()
+        widget.visible = s == screen.primary
+    end
+    update_visibility()
+    utils.connect_signal_for_screen(s, screen, "primary_changed", update_visibility)
+
+    -- Drop the widget together with its screen. Close the popup if it's on that screen, because its button is gone.
     utils.on_screen_removed(s, function()
-        self.statusbar_widget = nil
-        if self.is_open then
+        self.statusbar_widgets[s] = nil
+        if self.is_open and self.popup.screen == s then
             self:toggle_popup()
         end
     end)
 
-    return self.statusbar_widget
+    return widget
 end
 
 

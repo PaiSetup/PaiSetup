@@ -7,6 +7,7 @@ local dpi = require("beautiful.xresources").apply_dpi
 local widget_wrappers = require("widget.wrappers")
 local Service = require("services.common.service")
 local services_utils = require("services.common.utils")
+local utils = require("utils.utils")
 
 local scripts_dir = os.getenv("PAI_SETUP_ROOT") .. "/steps/linux/gui/scripts"
 local terminal = os.getenv("TERMINAL_CMD")
@@ -109,6 +110,7 @@ function ShutdownService:create_popup()
         visible   = false,
         bg        = beautiful.color_gray_dark,
     }
+    utils.move_off_removed_screens(self.popup)
 end
 
 function ShutdownService:select(index)

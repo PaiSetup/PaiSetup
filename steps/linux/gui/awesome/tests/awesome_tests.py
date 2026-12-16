@@ -24,7 +24,7 @@ class AwesomeTestSession:
     right, so slot 1 is the first one right of "A".
     """
 
-    def __init__(self, step, state_file_content=None):
+    def __init__(self, step, state_file_content=None, service_commands=None):
         self._tests = step._testing
         self._logger = step._logger
         self._home = step._paths.home()
@@ -46,6 +46,7 @@ class AwesomeTestSession:
             "services.rpi_led",
         ]
         self._state_file_content = state_file_content
+        self._service_commands = service_commands or {}  # Module name to command replacing the service's command
         self._dir = None
         self._display = None
         self._dbus_pid = None
@@ -159,7 +160,8 @@ class AwesomeTestSession:
             self._fake_screens = fake_screens
         params = {
             "fake_screens": [self._get_screen_geometry(name, slot) for name, slot in self._fake_screens.items()],
-            "stub_services": self._stub_services,
+            "stub_services": [m for m in self._stub_services if m not in self._service_commands],
+            "service_commands": self._service_commands,
         }
         (self._dir / "params.json").write_text(json.dumps(params))
 
@@ -177,11 +179,22 @@ class AwesomeTestSession:
 
     # ------------------------------------------------------------------------------------------------- Utilities
     def wait_until(self, predicate, description, timeout=10):
+        """Waits until predicate returns a truthy value and returns it."""
         deadline = time.monotonic() + timeout
-        while not predicate():
+        while not (result := predicate()):
             if time.monotonic() > deadline:
                 raise TimeoutError(f"Timed out waiting for {description}")
             time.sleep(0.05)
+        return result
+
+    @staticmethod
+    def is_process_running(pid):
+        # Killed children of AwesomeWM stay zombies until it reaps them, they don't run anymore
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text()
+        except FileNotFoundError:
+            return False
+        return stat.rsplit(")", 1)[1].split()[0] != "Z"
 
     def _read_harness_log(self):
         path = self._dir / "harness.log"
@@ -290,6 +303,31 @@ class AwesomeTestSession:
     def select_tag(self, screen_name, index):
         self.lua(f"T.select_tag({json.dumps(screen_name)}, {index})")
 
+    def leak_counts(self):
+        """Returns counts of things which could leak, after collecting garbage. See T.leak_counts()."""
+        return self.lua("return T.leak_counts()")
+
+    def service_visibility(self):
+        return self.lua("return T.service_visibility()") or {}
+
+    def home_panel_pids(self):
+        return self.lua("return T.home_panel_pids()") or {}
+
+    def wait_for_home_panels(self):
+        """Waits until each screen has its home panel client (cava) and returns their pids keyed by screen names."""
+        screen_count = len(self.screens())
+
+        def get_pids():
+            pids = self.home_panel_pids()
+            return pids if len(pids) == screen_count else None
+
+        return self.wait_until(get_pids, "cava on each screen")
+
+    def tray(self):
+        tray = self.lua("return T.tray()")
+        tray["visible_widget_screens"] = sorted(tray["visible_widget_screens"] or [])
+        return tray
+
 
 class AwesomeTests:
     # Layout used by most tests: windows on different screens and tags, including multiple tags at once
@@ -306,6 +344,8 @@ class AwesomeTests:
     def __init__(self, step):
         self._step = step
         self._tests = step._testing
+        self._memory_tolerance_kb = 150  # Lua heap changes in steps when tables are resized, also without leaking
+        self._disk_usage_output = '[{"mount_path": "/", "device_path": "/dev/test", "used_gb": 1, "total_gb": 2}]'
 
     def run(self):
         # fmt: off
@@ -331,14 +371,20 @@ class AwesomeTests:
             ("CorruptStateFile",                              self._test_corrupt_state_file),
             ("NoStateFileAfterQuit",                          self._test_quit),
             ("TestXephyrPlacement",                           self._test_test_xephyr_rule),
+            ("ReplugLeaks",                                   self._test_replug_leaks),
+            ("ServiceVisibilityAfterUnplug",                  self._test_service_visibility_after_unplug),
+            ("UnplugDuringServiceCommand",                    self._test_unplug_during_service_command),
+            ("CavaProcesses",                                 self._test_cava_processes),
+            ("ClientLeaks",                                   self._test_client_leaks),
+            ("TrayAfterPrimaryUnplug",                        self._test_tray_after_primary_unplug),
         ]
         # fmt: on
         for name, func in cases:
             self._tests.run(self._step, name, func)
 
     # ------------------------------------------------------------------------------------------------- Helpers
-    def _session(self, state_file_content=None):
-        return AwesomeTestSession(self._step, state_file_content)
+    def _session(self, state_file_content=None, service_commands=None):
+        return AwesomeTestSession(self._step, state_file_content, service_commands)
 
     def _open_layout(self, s):
         for window_class, (screen_name, tag_indices) in self.LAYOUT.items():
@@ -573,3 +619,149 @@ class AwesomeTests:
             self._tests.expect_eq(xephyr["tags"], [7], "Tags of Xephyr")
             self._tests.expect_eq(s.selected_tags()["A"], 1, "Selected tag of A")
             self._tests.expect_eq(s.lua("return client.focus and client.focus.class"), "T1", "Focused window")
+
+    # ------------------------------------------------------------------------------------------------- Leaks
+    def _expect_same_counts(self, before, after, context, check_memory=True):
+        """
+        Memory should be checked only after multiple cycles of actions, each followed by collecting garbage (e.g. by
+        calling leak_counts()). Otherwise dead objects pile up and grow internal tables, which never shrink back.
+        """
+        for key, value in before.items():
+            if key != "memory_kb":
+                self._tests.expect_eq(after[key], value, f"{context}: {key}")
+        if check_memory:
+            growth = after["memory_kb"] - before["memory_kb"]
+            self._tests.expect(growth < self._memory_tolerance_kb, f"{context}: Lua memory grew by {growth:.0f} KB")
+
+    def _test_replug_leaks(self):
+        # Unplugging and replugging B repeatedly must not leave anything behind: screens, tags, bars, panels, widgets,
+        # signal connections, callbacks connected to services, timers or memory
+        with self._session() as s:
+            self._open_layout(s)
+
+            def cycle():
+                s.select_tag("B", 2)
+                s.select_tag("B", 9)  # Home tag, so the home panel of B is visible
+                s.remove_screens("B")
+                s.add_screen("B", 1)
+                s.wait_for_home_panels()
+                return s.leak_counts()
+
+            before = cycle()  # Warm-up, things created lazily on first use are not leaks
+            for _ in range(3):
+                after = cycle()
+            self._expect_same_counts(before, after, "After 3 cycles")
+            self._tests.expect_eq(after["removed_screens"], 0, "Removed screens which are not collected")
+            self._expect_placements(s, self.LAYOUT_ON_B, "After 3 cycles")
+
+    def _test_service_visibility_after_unplug(self):
+        # Widgets of removed screens must stop counting as visible, otherwise their services keep running commands
+        with self._session(service_commands={"services.disk_usage": f"echo '{self._disk_usage_output}'"}) as s:
+            s.select_tag("B", 9)  # Home tag, so the disk usage tile of B is visible
+            start = s.service_visibility()
+            expected = {name: 1 if name == "Disk usage" else 3 for name in start}  # Statusbars of 3 screens
+            self._tests.expect_eq(start, expected, "Visibility with 3 screens")
+            self._tests.expect("Disk usage" in start, "Disk usage service is tracked")
+
+            s.remove_screens("B", "C")
+            expected = {name: 0 if name == "Disk usage" else 1 for name in start}
+            self._tests.expect_eq(s.service_visibility(), expected, "Visibility after unplugging B and C")
+
+            s.add_screen("B", 1)
+            s.add_screen("C", 2)
+            self._tests.expect_eq(s.service_visibility(), start, "Visibility after replugging B and C")
+
+    def _test_unplug_during_service_command(self):
+        # Widgets of a removed screen may be in the middle of showing a running command, e.g. with a spinner animated by
+        # a timer. Once the command finishes, nothing of them may stay behind.
+        command = f"sleep 1; echo '{self._disk_usage_output}'"
+        with self._session(service_commands={"services.disk_usage": command}) as s:
+            get_counts_when_idle = """
+                local service = require("services.disk_usage")()
+                if service.is_running then return nil end
+                return T.leak_counts()
+            """
+            s.wait_for_home_panels()
+            s.select_tag("A", 9)  # Home tags, so disk usage tiles are visible and the service runs
+            s.select_tag("B", 9)
+            before = s.wait_until(lambda: s.lua(get_counts_when_idle), "disk usage command to finish")
+
+            s.lua('require("services.disk_usage")():refresh()')  # Spinners of all screens are animated
+            self._tests.expect(s.lua('return require("services.disk_usage")().is_running'), "Command is running")
+            self._tests.expect(s.leak_counts()["running_timers"] > before["running_timers"], "Spinners are animated")
+            s.remove_screens("B")
+            s.wait_until(lambda: s.lua(get_counts_when_idle), "disk usage command to finish")
+            s.add_screen("B", 1)
+            s.wait_for_home_panels()
+            s.lua('require("services.disk_usage")():refresh()')  # Spinners of the new B are animated too
+            after = s.wait_until(lambda: s.lua(get_counts_when_idle), "disk usage command to finish")
+            self._expect_same_counts(before, after, "After replug", check_memory=False)  # Single cycle
+            self._tests.expect_eq(after["removed_screens"], 0, "Removed screens which are not collected")
+
+    def _test_cava_processes(self):
+        # Each screen runs cava in its home panel. It must be killed with its screen and before restarting or quitting.
+        with self._session() as s:
+            pids = s.wait_for_home_panels()
+            s.remove_screens("B")
+            s.wait_until(lambda: not s.is_process_running(pids["B"]), "cava of B to be killed")
+            self._tests.expect_eq(sorted(s.home_panel_pids()), ["A", "C"], "Screens with cava after unplugging B")
+
+            s.add_screen("B", 1)
+            pids = s.wait_for_home_panels()
+            s.restart()
+            s.wait_until(lambda: not any(s.is_process_running(pid) for pid in pids.values()), "cava to be killed by restart")
+            pids = s.wait_for_home_panels()
+
+            s.quit()
+            s.wait_until(lambda: not any(s.is_process_running(pid) for pid in pids.values()), "cava to be killed by quit")
+
+    def _test_client_leaks(self):
+        # Closed windows must not be kept by signal handlers, rules or saved placements
+        with self._session() as s:
+            s.wait_for_home_panels()
+
+            def cycle(window_class):
+                s.open_window(window_class)
+                s.place(window_class, "B", [2])
+                s.lua(f"T.client({json.dumps(window_class)}):kill()")
+                s.wait_until(lambda: window_class not in s.clients(), f"{window_class} to close")
+                return s.leak_counts()
+
+            before = cycle("W0")  # Warm-up, things created lazily on first use are not leaks
+            for i in range(1, 4):
+                after = cycle(f"W{i}")
+            self._expect_same_counts(before, after, "After 3 windows")
+
+            # A window closed while waiting for its monitor has a saved placement
+            s.open_window("T1")
+            s.place("T1", "B", [2])
+            before = s.leak_counts()
+            s.remove_screens("B")
+            s.lua('T.client("T1"):kill()')
+            s.wait_until(lambda: "T1" not in s.clients(), "T1 to close")
+            s.add_screen("B", 1)
+            s.wait_for_home_panels()
+            after = s.leak_counts()
+            self._tests.expect_eq(after["clients"], before["clients"] - 1, "Clients after closing a waiting window")
+            self._tests.expect_eq(after["removed_screens"], 0, "Removed screens which are not collected")
+
+    def _test_tray_after_primary_unplug(self):
+        # Tray is shown only on the primary screen. When it's unplugged, another screen becomes primary and has to show
+        # the tray button instead, while the open popup is closed.
+        with self._session() as s:
+            tray = s.tray()
+            self._tests.expect_eq((tray["primary"], tray["visible_widget_screens"]), ("A", ["A"]), "Tray at start")
+            s.lua('require("services.tray")():toggle_popup()')
+            self._tests.expect(s.tray()["is_open"], "Popup is open")
+
+            s.xrandr("--delmonitor A")
+            s.wait_until(lambda: "A" not in s.screens(), "A to be removed")
+            tray = s.tray()
+            self._tests.expect(not tray["is_open"], "Popup is closed after unplugging A")
+            self._tests.expect_eq(tray["visible_widget_screens"], [tray["primary"]], "Tray after unplugging A")
+            self._tests.expect_eq(s.leak_counts()["removed_screens"], 0, "Removed screens which are not collected")
+
+            s.set_xephyr_monitor()
+            s.wait_until(lambda: "A" in s.screens(), "A to be added")
+            tray = s.tray()
+            self._tests.expect_eq(tray["visible_widget_screens"], [tray["primary"]], "Tray after replugging A")

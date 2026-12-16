@@ -133,6 +133,9 @@ local default_tag_index = 3
 -- Preserve selected tags and clients' tags of each screen across disconnecting screens and restarts
 local screen_state = ScreenState.new()
 
+-- Let disconnected screens be garbage collected
+utils.fix_screen_removal_leaks()
+
 -- Re-set wallpaper when a screen's geometry changes (e.g. different resolution)
 screen.connect_signal("property::geometry", utils.set_wallpaper)
 

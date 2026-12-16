@@ -34,6 +34,46 @@ local function connect_signal_for_screen(s, target, signal, callback)
     on_screen_removed(s, function() target.disconnect_signal(signal, callback) end)
 end
 
+local function fix_screen_removal_leaks()
+    -- AwesomeWM keeps removed screens and their tags alive. Without the fixes, every disconnected screen would stay in
+    -- memory with its tags, bars, panels and widgets.
+
+    -- Tag history of each screen is kept in a table keyed by the screen, which is never cleared. A screen gets there at
+    -- startup and whenever its tags are switched. Make the table weak-keyed, so removed screens can be collected. The
+    -- table is private to awful.tag, so it's reached through an upvalue of a function using it. If it's not found,
+    -- nothing is done and the leak tests of the awesome step tell whether the screens still leak.
+    local i = 1
+    while true do
+        local name, data = debug.getupvalue(awful.tag.history.update, i)
+        if name == nil then
+            break
+        end
+        if name == "data" and type(data) == "table" and type(data.history) == "table" then
+            setmetatable(data.history, { __mode = "k" })
+            break
+        end
+        i = i + 1
+    end
+
+    -- Deleting a tag moves only clients without other tags elsewhere. Clients with multiple tags stay attached to the
+    -- deleted tag, which keeps it alive. Setting tags of a client doesn't detach them either, because it only affects
+    -- active tags, so detach them when the tag is deactivated.
+    tag.connect_signal("property::activated", function(t)
+        if not t.activated then
+            t:clients({})
+        end
+    end)
+end
+
+local function move_off_removed_screens(w)
+    -- A wibox remembers the screen it was assigned to, even after the screen is removed, which keeps the removed screen
+    -- alive. Wiboxes of a screen are collected together with it, but global ones (e.g. a popup shown on the primary
+    -- screen) live forever, so move them to the primary screen. It's done after the removal, when it's valid.
+    screen.connect_signal("removed", function()
+        gears.timer.delayed_call(function() w.screen = screen.primary end)
+    end)
+end
+
 local function taglist_square_top_rect(color)
     local img = cairo.ImageSurface(cairo.Format.ARGB32, 50, 3)
     local cr = cairo.Context(img)
@@ -144,6 +184,8 @@ return {
     set_wallpaper = set_wallpaper,
     on_screen_removed = on_screen_removed,
     connect_signal_for_screen = connect_signal_for_screen,
+    fix_screen_removal_leaks = fix_screen_removal_leaks,
+    move_off_removed_screens = move_off_removed_screens,
     taglist_square_top_rect = taglist_square_top_rect,
     get_per_tag_keys = get_per_tag_keys,
     set_layout_key = set_layout_key,

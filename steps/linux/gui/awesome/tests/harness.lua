@@ -46,12 +46,83 @@ end
 
 
 
+----------------------------------------------------------------------------------- Leak tracking
+-- Things which could leak are tracked before rc.lua runs, so T.leak_counts() can report them. Tracked objects are
+-- kept in weak tables, so tracking doesn't keep them alive.
+
+-- Callbacks connected to signals of global classes. These are never collected, so whatever they reference is kept
+-- alive until they're disconnected.
+local signal_connections = {} -- class name -> signal name -> callback -> number of connections
+for class_name, class in pairs({ awesome = awesome, screen = screen, client = client, tag = tag }) do
+    local connections = {}
+    signal_connections[class_name] = connections
+    local connect, disconnect = class.connect_signal, class.disconnect_signal
+    class.connect_signal = function(signal, callback)
+        connections[signal] = connections[signal] or {}
+        connections[signal][callback] = (connections[signal][callback] or 0) + 1
+        return connect(signal, callback)
+    end
+    class.disconnect_signal = function(signal, callback)
+        local count = connections[signal] and connections[signal][callback]
+        if count ~= nil then
+            connections[signal][callback] = count > 1 and count - 1 or nil
+        end
+        return disconnect(signal, callback)
+    end
+end
+
+-- Started timers are referenced by GLib, so they're never collected and their callbacks keep running
+local timers = setmetatable({}, { __mode = "k" })
+do
+    local gears_timer = require("gears.timer")
+    local start = gears_timer.start
+    gears_timer.start = function(self)
+        timers[self] = true
+        return start(self)
+    end
+end
+
+-- Services are singletons, their signals have weakly connected callbacks of widgets of all screens
+local services = setmetatable({}, { __mode = "k" })
+do
+    local Service = require("services.common.service")
+    local new = Service.new
+    Service.new = function(args)
+        local service = new(args)
+        services[service] = true
+        return service
+    end
+end
+
+-- All screens ever added, to check removed ones are collected
+local screens = setmetatable({}, { __mode = "k" })
+screen.connect_signal("added", function(s) screens[s] = true end)
+for s in screen do
+    screens[s] = true
+end
+
+
+
 ----------------------------------------------------------------------------------- Stubbing services
--- Replace services with side effects or slow commands with DummyService. Service modules return a getter function.
+-- Replace services with side effects or slow commands with DummyService. Service modules return a getter function of
+-- a singleton, so the stub creates its DummyService once as well. Services can also have their command replaced, which
+-- keeps their real widgets.
 do
     local DummyService = require("services.common.dummy_service")
     for _, module_name in ipairs(params.stub_services) do
-        package.loaded[module_name] = function() return DummyService.new() end
+        local service = nil
+        package.loaded[module_name] = function()
+            service = service or DummyService.new()
+            return service
+        end
+    end
+    for module_name, command in pairs(params.service_commands) do
+        local get_service = require(module_name)
+        package.loaded[module_name] = function()
+            local service = get_service()
+            service.command = command -- services run commands only when visible, so it's replaced before the first run
+            return service
+        end
     end
 end
 
@@ -178,6 +249,89 @@ end
 
 function T.select_no_tag(screen_name)
     require("awful").tag.viewnone(find_screen(screen_name))
+end
+
+function T.leak_counts()
+    -- Collects garbage and returns counts of things which could leak. They should stay the same after any sequence of
+    -- actions which ends in the same state, e.g. after unplugging and replugging a screen.
+    for _ = 1, 4 do
+        collectgarbage("collect")
+    end
+
+    local counts = {
+        screens = screen.instances(),
+        tags = tag.instances(),
+        drawins = drawin.instances(),
+        clients = client.instances(),
+        buttons = button.instances(),
+        keys = key.instances(),
+        memory_kb = collectgarbage("count"),
+        removed_screens = 0,
+        running_timers = 0,
+        service_receivers = 0,
+        signal_connections = {},
+    }
+    for s in pairs(screens) do
+        if not s.valid then
+            counts.removed_screens = counts.removed_screens + 1
+        end
+    end
+    for t in pairs(timers) do
+        if t.started then
+            counts.running_timers = counts.running_timers + 1
+        end
+    end
+    for service in pairs(services) do
+        for _, signal in pairs(service._signals) do
+            for _ in pairs(signal.weak) do
+                counts.service_receivers = counts.service_receivers + 1
+            end
+        end
+    end
+    for class_name, connections in pairs(signal_connections) do
+        local count = 0
+        for _, callbacks in pairs(connections) do
+            for _, n in pairs(callbacks) do
+                count = count + n
+            end
+        end
+        counts.signal_connections[class_name] = count
+    end
+    return counts
+end
+
+function T.service_visibility()
+    -- Returns visibility refcounts of services keyed by their names. Stubbed services are skipped, they never count.
+    local result = {}
+    for service in pairs(services) do
+        if service.friendly_name ~= "Dummy" then
+            result[service.friendly_name] = service.visibility_refcount
+        end
+    end
+    return result
+end
+
+function T.home_panel_pids()
+    -- Returns pids of home panel clients (cava) keyed by names of their screens
+    local result = {}
+    for _, c in ipairs(client.get()) do
+        if c.is_home_panel then
+            result[c.screen.my_output_name] = c.pid
+        end
+    end
+    return result
+end
+
+function T.tray()
+    -- Returns state of the tray: whether its popup is open and names of screens with a visible statusbar widget
+    local tray = require("services.tray")()
+    local result = { is_open = tray.is_open, primary = screen.primary.my_output_name, visible_widget_screens = {} }
+    for s, widget in pairs(tray.statusbar_widgets) do
+        if widget.visible then
+            table.insert(result.visible_widget_screens, s.my_output_name)
+        end
+    end
+    return result
 end
 
 function T.client(class)
