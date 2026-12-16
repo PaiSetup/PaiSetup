@@ -184,7 +184,7 @@ class AwesomeTestSession:
         while not (result := predicate()):
             if time.monotonic() > deadline:
                 raise TimeoutError(f"Timed out waiting for {description}")
-            time.sleep(0.05)
+            time.sleep(0.01)
         return result
 
     @staticmethod
@@ -273,9 +273,14 @@ class AwesomeTestSession:
         return [c for c in self.lua("return T.clients()") if c["is_home_panel"]]
 
     def open_window(self, window_class):
-        command = f"alacritty --class {window_class},{window_class} -e sleep infinity"
-        self._windows.append(run_command(command, background=True, env=self._env))
-        self.wait_until(lambda: window_class in self.clients(), f"window {window_class} to open")
+        self.open_windows(window_class)
+
+    def open_windows(self, *window_classes):
+        """Opens windows of given classes at once, which is faster than one by one."""
+        for window_class in window_classes:
+            command = f"alacritty --class {window_class},{window_class} -e sleep infinity"
+            self._windows.append(run_command(command, background=True, env=self._env))
+        self.wait_until(lambda: set(window_classes) <= set(self.clients()), f"windows {', '.join(window_classes)} to open")
 
     def open_test_xephyr(self):
         # Xephyr like the one of this session, nested in it, to check how the config of the user's session handles it
@@ -387,8 +392,8 @@ class AwesomeTests:
         return AwesomeTestSession(self._step, state_file_content, service_commands)
 
     def _open_layout(self, s):
+        s.open_windows(*self.LAYOUT)
         for window_class, (screen_name, tag_indices) in self.LAYOUT.items():
-            s.open_window(window_class)
             s.place(window_class, screen_name, tag_indices)
         for screen_name, index in self.LAYOUT_SELECTED_TAGS.items():
             s.select_tag(screen_name, index)
@@ -674,7 +679,7 @@ class AwesomeTests:
     def _test_unplug_during_service_command(self):
         # Widgets of a removed screen may be in the middle of showing a running command, e.g. with a spinner animated by
         # a timer. Once the command finishes, nothing of them may stay behind.
-        command = f"sleep 1; echo '{self._disk_usage_output}'"
+        command = f"sleep 0.3; echo '{self._disk_usage_output}'"  # Long enough to unplug B while it runs
         with self._session(service_commands={"services.disk_usage": command}) as s:
             get_counts_when_idle = """
                 local service = require("services.disk_usage")()
