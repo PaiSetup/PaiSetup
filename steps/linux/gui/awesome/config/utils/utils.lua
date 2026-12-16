@@ -42,43 +42,6 @@ local function taglist_square_top_rect(color)
     return img
 end
 
-local function enable_viewed_tag_preserving()
-    local cache_path = '/tmp/awesomewm-last-selected-tags'
-
-    awesome.connect_signal('exit', function(reason_restart)
-        if not reason_restart then return end
-
-        local file = io.open(cache_path, 'w')
-
-        for s in screen do
-           file:write(s.selected_tag.index, '\n')
-        end
-
-        file:close()
-     end)
-
-    awesome.connect_signal('startup', function()
-       local file = io.open(cache_path, 'r')
-       if not file then return end
-
-       local selected_tags = {}
-
-       for line in file:lines() do
-          table.insert(selected_tags, tonumber(line))
-       end
-
-       for s in screen do
-            local i = selected_tags[s.index]
-            local t = s.tags[i]
-            if t ~= nil then
-                t:view_only()
-            end
-       end
-
-       file:close()
-    end)
-end
-
 local function get_per_tag_keys(modkey, group)
     local function select_only_tag(i)
         local screen = awful.screen.focused()
@@ -181,7 +144,6 @@ return {
     set_wallpaper = set_wallpaper,
     on_screen_removed = on_screen_removed,
     connect_signal_for_screen = connect_signal_for_screen,
-    enable_viewed_tag_preserving = enable_viewed_tag_preserving,
     taglist_square_top_rect = taglist_square_top_rect,
     get_per_tag_keys = get_per_tag_keys,
     set_layout_key = set_layout_key,

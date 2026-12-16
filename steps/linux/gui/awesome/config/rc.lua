@@ -22,6 +22,7 @@ require("awful.hotkeys_popup.keys")
 local widget_wrappers = require("widget.wrappers")
 local utils = require("utils.utils")
 local rules_utils = require("utils.rules")
+local ScreenState = require("utils.screen_state")
 local app_keybindings = require("utils.app_keybindings")
 
 -- Custom widgets
@@ -129,8 +130,8 @@ local tags = {
 }
 local default_tag_index = 3
 
--- Preserve tags after restart
-utils.enable_viewed_tag_preserving()
+-- Preserve selected tags and clients' tags of each screen across disconnecting screens and restarts
+local screen_state = ScreenState.new()
 
 -- Re-set wallpaper when a screen's geometry changes (e.g. different resolution)
 screen.connect_signal("property::geometry", utils.set_wallpaper)
@@ -145,6 +146,7 @@ awful.screen.connect_for_each_screen(function(s)
     for _, tag in pairs(s.tags) do
         tag.gap_single_client = false
     end
+    screen_state:on_screen_added(s)
 
     -- Setup home panel
     local home_panel = HomePanel.new { screen = s, visible_tag = tags.home }
