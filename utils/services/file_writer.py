@@ -87,10 +87,25 @@ class FileDesc:
         self.lines = {placement: [] for placement in LinePlacement}
 
 
+class FileWriterFrozenException(Exception):
+    pass
+
+
 class FileWriter:
     def __init__(self, home_path):
         self._files = dict()
         self._home_path = home_path
+        self._frozen = False
+
+    def freeze(self):
+        """
+        Makes any further write raise. Used when running tests, which must not modify the machine.
+        """
+        self._frozen = True
+
+    def _ensure_not_frozen(self, path):
+        if self._frozen:
+            raise FileWriterFrozenException(f"Cannot modify {path}, FileWriter is frozen")
 
     def resolve_path(self, path):
         path = Path(path)
@@ -169,6 +184,7 @@ class FileWriter:
         skip_recreate=False,
     ):
         path = self.resolve_path(path)
+        self._ensure_not_frozen(path)
 
         # Get description of the file. If we haven't seen this files yet,
         # perform some additional initialization.
@@ -246,6 +262,7 @@ class FileWriter:
     ):
         src = self.resolve_path(src)
         link = self.resolve_path(link)
+        self._ensure_not_frozen(link)
 
         self._ensure_directory(link)
         self.remove_file(link)
@@ -266,6 +283,7 @@ class FileWriter:
 
     def remove_file(self, path):
         path = self.resolve_path(path)
+        self._ensure_not_frozen(path)
         try:
             # Windows directory symlinks have to be removed like directories
             if OperatingSystem.current().is_windows() and os.path.islink(path) and os.path.isdir(path):
@@ -294,6 +312,7 @@ class FileWriter:
         """
         source_file_path = f"/usr/share/applications/{source_name}"
         destination_file_path = self._home_path / ".local/share/applications" / destination_name
+        self._ensure_not_frozen(destination_file_path)
 
         if not must_exist and not Path(source_file_path).is_file():
             return
@@ -337,6 +356,7 @@ class FileWriter:
                 keys are tuples of section name and key name used for matching the patch function, e.g. ("GraphicsSettings", "Resolution")
                 values are functions taking a current value and returning a new value
         """
+        self._ensure_not_frozen(file_path)
 
         file_path = self.resolve_path(file_path)
 

@@ -24,6 +24,8 @@ def execute_steps(
     list_packages,
     pause,
 ):
+    is_testing = Step._testing is not None
+
     # Filter steps by command line args
     Step._logger.log("Filtering steps")
     if step_whitelist and step_blacklist:
@@ -36,26 +38,33 @@ def execute_steps(
     if step_blacklist:
         for step_name in step_blacklist:
             find_step_by_name(steps, step_name).set_enabled(False)
+    if is_testing:
+        for step in steps:
+            if step.is_enabled() and not step.is_method_overriden(Step.test):
+                step.set_enabled(False)
 
     # Add framework step
-    steps.insert(0, FrameworkStep())
+    if not is_testing:
+        steps.insert(0, FrameworkStep())
 
     # Allow the steps to query paths
-    Step._paths.mark_steps_initialized()
+    if not is_testing:
+        Step._paths.mark_steps_initialized()
 
     # Handle cross-step dependencies
-    Step._logger.log("Handling steps dependencies")
-    dependencies = DependencyDispatcher(dependency_resolution_mode, allow_unsatisfied_push_dependencies, services.get_logger())
-    for step in steps:
-        dependencies.register_handlers(step)
-    dependencies.resolve_dependencies(steps)
+    if not is_testing:
+        Step._logger.log("Handling steps dependencies")
+        dependencies = DependencyDispatcher(dependency_resolution_mode, allow_unsatisfied_push_dependencies, services.get_logger())
+        for step in steps:
+            dependencies.register_handlers(step)
+        dependencies.resolve_dependencies(steps)
 
     # List steps
     if list_steps:
         for step in steps:
             if step.is_enabled():
                 print(step.name)
-        return
+        return 0
 
     # List packages
     if list_packages:
@@ -63,14 +72,28 @@ def execute_steps(
             packages = dependencies.query_installed_packages()
         packages = "\n".join(packages)
         print(packages)
-        return
+        return 0
 
-    # Run the steps
-    with Step._logger.indent("Executing steps"):
+    # Execute the step
+    if is_testing:
+        method = Step.test
+        header = "Testing steps"
+        Step._file_writer.freeze()
+    else:
+        method = Step.perform
+        header = "Executing steps"
+    with Step._logger.indent(header):
+        result = 0
         for step in steps:
-            if step.is_enabled() and step.is_method_overriden(Step.perform):
-                if pause:
-                    input()
-                Step._logger.log(f"Performing step: {step.name}", short_message=f"{step.name}Step")
-                with Step._logger.indent():
-                    step.perform()
+            if not step.is_enabled() or not step.is_method_overriden(method):
+                continue
+            if pause:
+                input()
+            Step._logger.log(f"Executing step: {step.name}", short_message=f"{step.name}Step")
+            with Step._logger.indent():
+                getattr(step, method.__name__)()
+
+            if is_testing and Step._testing.has_failures():
+                result = 1
+
+        return result

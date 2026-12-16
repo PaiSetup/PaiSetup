@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from steps.linux.gui.awesome.tests.awesome_tests import AwesomeTests
 from steps.linux.gui.gui_xorg import WindowManagerXorg
 from steps.step import Step
 from utils.dependency_dispatcher import push_dependency_handler
@@ -41,6 +42,9 @@ class AwesomeStep(Step):
         # Awesome places this file during installation, but we don't need it,
         # we generate our own session files.
         self._file_writer.remove_file("/usr/share/xsessions/awesome.desktop")
+
+    def test(self):
+        AwesomeTests(self).run()
 
     def _setup_awesome_config(self):
         self._logger.log("Symlinking rc.lua into ~/.config")

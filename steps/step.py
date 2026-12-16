@@ -46,6 +46,17 @@ class Step:
         """
         pass
 
+    def test(self):
+        """
+        This method can be implemented by deriving classes.
+
+        It runs automated tests of the step and is called instead of perform() when setup.py is run with --test. An
+        implementation should run a set of tests through the self._testing.run() service method and not modify the
+        underlying machine configuration in any way. It may not depend on dependency resolution or any services other
+        than _testing and _logger.
+        """
+        pass
+
     def is_enabled(self):
         return self._enabled
 
@@ -73,6 +84,3 @@ class FrameworkStep(Step):
         if OperatingSystem.current().is_linux():
             dependency_dispatcher.set_env("Envs needed for PaiSetup framework", "PAI_SETUP_ROOT", self._paths.get(KnownPath.PaiSetup))
             dependency_dispatcher.append_env("Envs needed for PaiSetup framework", "PYTHONPATH", self._paths.get(KnownPath.PaiSetup))
-
-    def perform(self):
-        self._logger.get_log_dir().mkdir(parents=True, exist_ok=True)

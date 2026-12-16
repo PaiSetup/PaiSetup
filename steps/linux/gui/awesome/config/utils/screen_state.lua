@@ -54,9 +54,10 @@ function ScreenState:on_screen_added(s)
 
     -- s.outputs is a table keyed by output name, e.g. { ["DP-0"] = {...} }. next(t) returns its first key without
     -- modifying the table or keeping any iterator state. A screen usually has one output. Mirrored outputs share one
-    -- screen, then we get an arbitrary one of them. Without RandR (e.g. in Xephyr) there are no outputs, then we fall
-    -- back to the index. The name is stored, because outputs may be gone by the time the screen is removed.
-    s.my_output_name = next(s.outputs) or ("screen" .. s.index) -- custom field, not a part of AwesomeWM
+    -- screen, then we get an arbitrary one of them. Screens without outputs keep a name set before, which allows tests
+    -- to name fake screens (see screen.fake_add()), otherwise we fall back to the index. The name is stored, because
+    -- outputs may be gone by the time the screen is removed.
+    s.my_output_name = next(s.outputs) or s.my_output_name or ("screen" .. s.index) -- custom field, not a part of AwesomeWM
 
     self:_restore_selected_tag(s)
     self:_restore_client_placements(s)

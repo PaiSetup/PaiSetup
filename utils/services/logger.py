@@ -92,6 +92,7 @@ class Logger:
             # Generate a self-warning and ignore. We will overwrite the old log.
             self.push_warning(f"Multiple warning reports written to {log_file_path}")
 
+        self._log_dir.mkdir(parents=True, exist_ok=True)
         with open(log_file_path, "w") as log_file:
             log_file.write(report_content)
 

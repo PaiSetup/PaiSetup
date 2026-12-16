@@ -115,6 +115,10 @@ local function get_tag_mappings_rules(tags)
             rule = { class = "vlc", },
             properties = { tag = tags.video }
         },
+        {
+            rule = { class = "Xephyr", name = "PaiSetupTests" },
+            properties = { tag = tags.draw, focus = false },
+        },
     }
 end
 

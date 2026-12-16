@@ -13,7 +13,7 @@ class CommandError(Exception):
         self.stderr = stderr
 
     def __str__(self):
-        print(f"stdout: {self.stdout}\n\nstderr: {self.stderr}")
+        return f"stdout: {self.stdout}\n\nstderr: {self.stderr}"
 
 
 class Stdin:
@@ -68,8 +68,25 @@ class Command:
             self._return_value = self._process.wait()
         return self._return_value
 
+    def kill(self):
+        if self._process.poll() is None:
+            self._process.kill()
+        return self.wait()
 
-def run_command(command, *, shell=False, background=False, stdin=Stdin.empty(), stdout=Stdout.ignore(), stderr=Stdout.ignore()):
+    def terminate(self, timeout_s=5):
+        """
+        Asks the process to exit (SIGTERM), so it can clean up after itself. Kills it if it doesn't exit in time.
+        """
+        if self._process.poll() is None:
+            self._process.terminate()
+            try:
+                self._process.wait(timeout_s)
+            except subprocess.TimeoutExpired:
+                self._process.kill()
+        return self.wait()
+
+
+def run_command(command, *, shell=False, background=False, stdin=Stdin.empty(), stdout=Stdout.ignore(), stderr=Stdout.ignore(), env=None):
     if not shell and not OperatingSystem.current().is_windows():
         command = shlex.split(command)
     if background:
@@ -79,7 +96,7 @@ def run_command(command, *, shell=False, background=False, stdin=Stdin.empty(), 
             raise ValueError("Cannot run a background process which gets stdin.")  # This may be to conservative...
 
     # Launch process
-    process = subprocess.Popen(command, shell=shell, stdin=stdin.popen_arg, stdout=stdout.popen_arg, stderr=stderr.popen_arg)
+    process = subprocess.Popen(command, shell=shell, stdin=stdin.popen_arg, stdout=stdout.popen_arg, stderr=stderr.popen_arg, env=env)
     result = Command(process)
 
     # Early return if it's a background process
