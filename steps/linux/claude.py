@@ -11,6 +11,7 @@ class ClaudeStep(ClaudeStepBase):
     def push_dependencies(self, dependency_dispatcher):
         dependency_dispatcher.add_packages(
             "claude-code",
+            "github-cli",
             "jq",  # used by statusline script
             "libpulse",  # paplay for sound hooks
             "sound-theme-freedesktop",

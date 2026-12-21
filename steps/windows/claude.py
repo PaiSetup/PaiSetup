@@ -10,6 +10,7 @@ class ClaudeStep(ClaudeStepBase):
     def push_dependencies(self, dependency_dispatcher):
         dependency_dispatcher.add_packages(
             "claude-code",
+            "gh",
             "jq",  # used by statusline script
         )
 
